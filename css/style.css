@@ -49,8 +49,8 @@ body {
 a { color: var(--ink); }
 a:hover { color: var(--accent); }
 :focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; border-radius: 4px; }
-p { margin: 0; }
-h1, h2, h3 { margin: 0; }
+p { margin: 0; text-wrap: pretty; }
+h1, h2, h3 { margin: 0; text-wrap: balance; }   /* even line lengths, no single word left alone */
 .wrap { max-width: 1240px; margin: 0 auto; padding-left: var(--pad); padding-right: var(--pad); }
 .muted { color: var(--muted); }
 .mono { font-family: var(--font-mono); }
@@ -218,7 +218,7 @@ h1, h2, h3 { margin: 0; }
   margin: 0; font-family: var(--font-display); font-weight: 800;
   font-size: 52px; line-height: 1; letter-spacing: -0.03em;
 }
-.stats dt { margin-top: 6px; max-width: 14ch; font-size: 14px; line-height: 1.4; color: var(--muted); }
+.stats dt { margin-top: 6px; max-width: 14ch; font-size: 15px; line-height: 1.4; color: var(--ink); }
 
 /* ---------- Building cards ---------- */
 .cards { display: flex; flex-wrap: wrap; gap: 28px; }
@@ -228,7 +228,7 @@ h1, h2, h3 { margin: 0; }
 }
 .card-status {
   display: flex; align-items: center; gap: 10px; margin-bottom: 16px;
-  font-family: var(--font-mono); font-size: 13px; color: var(--muted);
+  font-family: var(--font-mono); font-size: 14px; color: var(--ink);
 }
 .card .btn-row { margin-top: 24px; }
 .cards--three .card { flex-basis: 300px; padding: 28px; }
@@ -280,7 +280,7 @@ h1, h2, h3 { margin: 0; }
    instead of squeezing into one word per line. */
 .card-thumb-text { display: flex; flex-direction: column; gap: 2px; flex: 1 1 130px; min-width: 0; }
 .card-thumb-title { font-weight: 600; }
-.card-thumb-meta { font-family: var(--font-mono); font-size: 13px; color: var(--muted); }
+.card-thumb-meta { font-family: var(--font-mono); font-size: 14px; color: var(--muted); }
 
 /* Pop-up video player (built by main.js) */
 .video-dialog {
@@ -310,6 +310,8 @@ h1, h2, h3 { margin: 0; }
 .job-years { flex: 0 0 150px; padding-top: 4px; font-family: var(--font-mono); font-size: 14px; color: var(--muted); }
 .job-body { flex: 1 1 520px; min-width: 0; }
 .job-role { font-family: var(--font-display); font-weight: 700; font-size: 22px; letter-spacing: -0.01em; line-height: 1.3; }
+/* Keep descriptions to a comfortable line length (they ran to about 125 characters) */
+.job-body p { max-width: 68ch; }
 .job-org { margin: 2px 0 8px; font-size: 15px; font-weight: 500; color: var(--accent); }
 .edu { margin-top: 24px; font-size: 15px; color: var(--muted); }
 
