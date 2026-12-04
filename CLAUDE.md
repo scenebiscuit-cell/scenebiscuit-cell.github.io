@@ -22,6 +22,7 @@ Nick Lax's portfolio home page, live since November 3, 2026, at https://scenebis
 | `Nick-Lax-Resume.pdf` | Public resume behind the Download resume button |
 | `.nojekyll` | Tells GitHub Pages to serve files as-is |
 | `qrtz/` | The QRTZ browser demo, served at https://scenebiscuit.com/qrtz/. A copy of `web/demo/` from the private qrtz repo: don't edit it here. Change it there, then run `C:\Projects\qrtz\web\demo\tools\publish_to_portfolio.ps1` to copy it over |
+| `pharos/index.html` | Short address for the Pharos demo: https://scenebiscuit.com/pharos/ redirects to `/support-desk-repo-1/`. The Pharos screenshot frame shows this address |
 | `CNAME` | Custom domain (`scenebiscuit.com`). DNS is on Cloudflare: four A records to GitHub Pages and `www` CNAME to `scenebiscuit-cell.github.io`, all DNS-only (grey cloud). Don't delete this file. |
 
 ## Copy
@@ -47,6 +48,7 @@ Nick Lax's portfolio home page, live since November 3, 2026, at https://scenebis
 - Playful extras (Nov 17, 2026): stats count up once when they scroll into view (screen readers get the final number); the 1-2-3 badges on the How I can help cards pop in one after another; each of those cards has a small icon that acts out the card on hover (magnifier sweeps, bars grow, gears turn); project screenshots tilt slightly toward the mouse.
 - Scroll motion: grouped items (How I can help cards, Currently building cards, Experience rows) arrive one after another; cards rise with a slight tilt and settle; case-study screenshot and text slide in from their own sides; screenshots drift a few pixels slower than the page. Each item animates once, then hover lifts take over. `main` uses `overflow-x: clip` so the side slides never cause sideways scroll.
 - Print and "Save as PDF": an `@media print` block at the end of `style.css` shows every section (nothing left hidden waiting for a scroll), switches to the light colors on white, and drops the motion. Keep it last in the file.
+- Hero proof card (Dec 4, 2026): a small card beside the headline with the Pharos result (89% with the safety net, 83% before it) and a link to the Work section. It wraps under the buttons when it doesn't fit beside them and is hidden on phones. Its numbers follow rule 6. The hero's fade-up only hides content when JavaScript is running (`.js .rise`).
 - Hero buttons each have an icon after the label: looped down arrow (See the work), envelope (Email me), page with down arrow (Download resume).
 
 ## Side-project cards

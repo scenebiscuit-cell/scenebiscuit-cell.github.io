@@ -34,7 +34,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,700;12..96,800&family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@400;500;600&display=swap">
-  <link rel="stylesheet" href="css/style.css?v=2026-11-23">
+  <link rel="stylesheet" href="css/style.css?v=2026-12-04">
   <script src="js/main.js?v=2026-11-23" defer></script>
 </head>
 <body>
@@ -62,6 +62,7 @@
 
     <!-- Hero -->
     <section class="hero wrap">
+      <div class="hero-main">
       <p class="eyebrow rise r1">Austin, TX · Process improvement · Support operations · AI</p>
       <h1 class="hero-title rise r2">I help small teams put AI to work <span class="hl">without losing the human part.</span></h1>
       <p class="hero-lede rise r3">I've worked in enterprise software support, state cannabis regulation, small-business operations, and web and motion design. Seeing that many kinds of work up close taught me where things usually get stuck. I find the bottlenecks, show your team what your own data is already telling you, and build simple systems that keep people's know-how in the loop while automation handles the repetitive parts.</p>
@@ -76,6 +77,15 @@
           <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5"/><path d="M12 11v6M9.5 14.5 12 17l2.5-2.5"/></svg>
         </a>
       </div>
+      </div>
+
+      <!-- Proof beside the headline: the featured project's measured result -->
+      <aside class="hero-proof rise r4" aria-label="Featured project">
+        <p class="hero-proof-kicker">Featured · Pharos Support Desk</p>
+        <p class="hero-proof-stat"><span class="accent">89%</span></p>
+        <p class="hero-proof-text">of 36 unseen, hand-labeled support tickets sorted into the right category by AI triage with a security safety net (83% before the net).</p>
+        <a href="#work" class="text-link text-link--tap">See how it was measured</a>
+      </aside>
     </section>
 
     <!-- How I can help -->
@@ -121,7 +131,7 @@
               <span class="frame-dot" aria-hidden="true"></span>
               <span class="frame-dot" aria-hidden="true"></span>
               <span class="frame-dot" aria-hidden="true"></span>
-              <span class="frame-url">scenebiscuit.com/support-desk-repo-1</span>
+              <span class="frame-url">scenebiscuit.com/pharos</span>
             </div>
             <div class="frame-body frame-body--shot">
               <img class="shot-light" src="img/pharos-light.webp" width="1200" height="565" loading="lazy" alt="Pharos agent desk: an urgent ticket open, with priority counts and a status panel beside it">
@@ -138,8 +148,8 @@
           <p><strong>What I built:</strong> A support setup for a fictional project-management app, from both sides. Customers get a help chat that answers only from the help articles and cites them, plus a portal to track their requests. Agents get a desk with AI triage, drafted replies and SLA timers.</p>
           <p><strong>The result:</strong> On 36 hand-labeled tickets set aside for testing, AI triage with a security safety net picked the right category 89% of the time and the right priority 83% (83% and 78% before the safety net was added). The misses are in the README too.</p>
           <dl class="stats">
-            <div><dt>category accuracy</dt><dd class="accent" data-count="89" data-suffix="%">89%</dd></div>
-            <div><dt>priority accuracy</dt><dd data-count="83" data-suffix="%">83%</dd></div>
+            <div><dt>category accuracy, with safety net</dt><dd class="accent" data-count="89" data-suffix="%">89%</dd></div>
+            <div><dt>priority accuracy, with safety net</dt><dd data-count="83" data-suffix="%">83%</dd></div>
             <div><dt>unseen, hand-labeled tickets</dt><dd data-count="36">36</dd></div>
           </dl>
           <div class="btn-row btn-row--sm">
@@ -242,7 +252,7 @@
           <p class="section-num">04 — Experience</p>
           <h2 id="experience-title" class="section-title">Where I learned to spot what slows teams down</h2>
         </div>
-        <p class="section-num">The short version. <a href="Nick-Lax-Resume.pdf" class="text-link" download>Download the full resume</a> (PDF).</p>
+        <p class="section-num">The short version. <a href="Nick-Lax-Resume.pdf" class="text-link text-link--tap" download>Download the full resume</a> (PDF).</p>
       </div>
       <ol class="jobs">
         <li class="job reveal">
