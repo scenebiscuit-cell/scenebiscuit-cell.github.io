@@ -108,16 +108,20 @@ h1, h2, h3 { margin: 0; text-wrap: balance; }   /* even line lengths, no single 
 .hero-main { flex: 1 1 640px; min-width: 0; }
 /* Sits beside the headline on wide screens and wraps under the buttons when it doesn't fit */
 .hero-proof {
-  flex: 0 1 300px; padding: 24px 26px;
+  flex: 0 1 340px; padding: 18px 22px 16px;
   border: 1.5px solid var(--line); border-radius: 12px; background: var(--surface);
 }
+/* The product itself, cropped to 2:1 from the top-left like the case-study frames */
+.hero-proof-shot { aspect-ratio: 2 / 1; margin-bottom: 16px; overflow: hidden; border: 1px solid var(--line); border-radius: 8px; }
+.hero-proof-shot img { width: 100%; height: 100%; object-fit: cover; object-position: top left; }
 .hero-proof-kicker { font-family: var(--font-mono); font-size: 13px; color: var(--muted); }
 .hero-proof-stat {
   margin-top: 10px; font-family: var(--font-display); font-weight: 800;
   font-size: 64px; line-height: 1; letter-spacing: -0.03em;
 }
 .hero-proof-text { margin-top: 10px; font-size: 15px; line-height: 1.5; color: var(--muted); }
-.hero-proof .text-link { margin-top: 6px; font-weight: 600; font-size: 15px; }
+.hero-proof-links { display: flex; flex-wrap: wrap; gap: 0 20px; margin-top: 6px; }
+.hero-proof .text-link { font-weight: 600; font-size: 15px; }
 .eyebrow {
   margin-bottom: 24px;
   font-family: var(--font-mono); font-size: 14px; letter-spacing: .04em; color: var(--muted);
@@ -140,7 +144,10 @@ h1, h2, h3 { margin: 0; text-wrap: balance; }   /* even line lengths, no single 
 
 /* ---------- Buttons ---------- */
 .btn-row { display: flex; flex-wrap: wrap; gap: 14px; margin-top: 40px; }
-.hero .btn-row { margin-top: 32px; }
+.hero .btn-row { margin-top: 32px; align-items: center; }
+/* Third action is a quieter text link, so the two buttons lead */
+.hero-resume { gap: 8px; margin-left: 6px; font-weight: 600; }
+.hero-prev { margin-top: 28px; font-family: var(--font-mono); font-size: 14px; color: var(--muted); }
 .btn-row--sm { gap: 12px; margin-top: 0; }
 .btn {
   display: inline-flex; align-items: center; gap: 10px;
