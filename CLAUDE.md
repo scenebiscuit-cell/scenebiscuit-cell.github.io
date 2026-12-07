@@ -66,8 +66,10 @@ Nick Lax's portfolio home page, live since November 3, 2026, at https://scenebis
 
 ## Resume
 - `Nick-Lax-Resume.pdf` is the public version: no phone number, on purpose. Keep it that way when replacing the file. Check with `pdftotext Nick-Lax-Resume.pdf - | grep 903` (should find nothing).
+- Source: `C:\Projects\resume-source\Nick-Lax-Resume.html` (outside this repo). Edit it, then print it to PDF with headless Chrome (`--headless=new --no-pdf-header-footer --print-to-pdf=...`) and copy the PDF here. Rebuilt this way on Dec 7, 2026; earlier PDFs had no source file on this machine.
+- Product Advocate (Dec 7, 2026, owner): advised businesses worldwide that were evaluating Atlassian's products, across the full suite, specializing in Confluence and HipChat, working from a Jira Service Desk queue. No assigned accounts and no direct reports, so never "manager".
 - Two pages. Header is "Nick Lax" plus Austin, TX · email · portfolio · LinkedIn · GitHub. No job is split across the page break.
-- The resume's numbers must match this page: Pharos 78% keyword rules vs. 89% AI plus safety net on 36 unseen tickets; 113 COA tests; 40–60 tickets a day and phone shifts of up to 40 calls at Atlassian.
+- The resume's numbers must match this page: Pharos 78% keyword rules vs. 89% AI plus safety net on 36 unseen tickets; a 24-reply macro library; 113 COA tests; 40–60 tickets a day and phone shifts of up to 40 calls at Atlassian.
 
 ## Ideas for later
 - A "Writing" section once these exist: an AI evaluation sample (rubric plus rated responses), a compliance writing sample, a one-page Pharos postmortem on the safety-net miss.
