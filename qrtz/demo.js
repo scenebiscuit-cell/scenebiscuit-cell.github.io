@@ -1791,9 +1791,21 @@ class Demo {
         const gl = this.gl;
         // The grid comes in models/<name>.js (loaded by a script tag, which a page opened from a
         // plain file can do where fetch can't), zlib-compressed and base64-encoded.
-        const packed = (window.QRTZ_MODELS || {})[model.file.split('/').pop()];
+        // The script is large (about 3 MB), so the page does not wait for it: when it is not
+        // there yet it is added here, after the engine has started. Until it arrives the crystal
+        // draws without the model, as it does while the grid is being unpacked.
+        const name = model.file.split('/').pop();
+        const find = () => (window.QRTZ_MODELS || {})[name];
+        const arrived = find() ? Promise.resolve(find()) : new Promise((resolve, reject) => {
+            const script = document.createElement('script');
+            script.src = model.file + '.js';
+            script.onload = () => (find() ? resolve(find()) : reject(new Error('no model data')));
+            script.onerror = () => reject(new Error('the model file did not load'));
+            document.head.appendChild(script);
+        });
+        let packed = null;
         const unpack = async () => {
-            if (!packed) throw new Error('no model data');
+            packed = await arrived;
             const bytes = Uint8Array.from(atob(packed.dist), c => c.charCodeAt(0));
             const stream = new Blob([bytes]).stream().pipeThrough(new DecompressionStream('deflate'));
             return new Response(stream).arrayBuffer();
@@ -1836,7 +1848,7 @@ class Demo {
         image.onerror = () => { this.modelState = 'failed: the normal image did not load'; };
         // A data URL counts as the page's own, so WebGL accepts it; an image file beside a page
         // opened from a plain file is "cross-origin" to WebGL and refused.
-        if (packed) image.src = 'data:image/png;base64,' + packed.normal;
+        arrived.then(data => { image.src = 'data:image/png;base64,' + data.normal; }).catch(() => {});
     }
     // A new picture. With one already on screen (and the photos on), the old one stays as
     // imageOld and the new one crossfades in over crossfade_bars, as the project's deck does;
