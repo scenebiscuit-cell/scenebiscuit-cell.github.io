@@ -573,6 +573,19 @@
     .bar .transport { flex-wrap: wrap; }
     .transport .actions { flex: 1 1 100%; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
   }
+  /* A phone's picture is too short for the whole start card, which used to spill over the STANDBY tag, the
+     picture buttons and the look's name. Here the card keeps its one main button; the other three ways to
+     give it sound are the same buttons in the bar at the bottom of the screen. */
+  @media (width < 700px) {
+    .stage-box .stage.standby .start { padding: 44px 12px 40px; }
+    .stage-box .stage.standby .start .card { gap: 6px; }
+    .stage-box .stage.standby .start h2, .stage-box .stage.standby .start .pair, .stage-box .stage.standby .start .small { display: none; }
+    .stage-box .stage.standby .start p { font-size: 13px; line-height: 1.35; }
+    .stage-box .stage.standby .start .btn.primary { min-height: 44px; font-size: 15px; }
+  }
+  @media (width < 360px) {
+    .stage-box .stage.standby .start p { display: none; }
+  }
   @media (prefers-reduced-motion: reduce) {
     *, *::before, *::after { transition: none !important; animation: none !important; }
   }
@@ -930,7 +943,7 @@
 <script src="shaders.js"></script>
 <script src="td_shaders.js"></script>
 <script src="scenes.js"></script>
-<script src="models/marble_bust.js"></script>
+<!-- models/marble_bust.js (3 MB) is added by demo.js once the engine has started, so the page does not wait for it. -->
 <script src="pictures/sky.js"></script>
 <script src="pictures/pattern.js"></script>
 <script src="demo.js"></script>
