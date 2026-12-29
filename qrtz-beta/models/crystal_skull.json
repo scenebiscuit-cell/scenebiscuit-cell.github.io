@@ -1,0 +1,8 @@
+{
+ "name": "Crystal skull",
+ "grid": 120,
+ "span": 1.1,
+ "width": 1320,
+ "height": 1320,
+ "source": "Sketchfab \"Crystal Skull\" by ralez (CC BY 4.0), cast by scripts/model_sculpt.py"
+}
