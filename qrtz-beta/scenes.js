@@ -203,6 +203,7 @@ void main() {
 const FLOW = HEAD + `
 uniform float uFlow;
 uniform float uTurn;
+uniform vec3 uFlowCam;      // the camera over the ribbons: x how far it leans from straight down, radians (0: the flat view); y how fast the far floor fades into haze; z the haze's brightness
 uniform float uPulse;
 uniform float uSparkle;
 uniform float uStyleA;
@@ -302,6 +303,18 @@ void main() {
     float aspect = uRes.x / uRes.y;
     vec2 uv = vUV;
     vec2 p = (uv - 0.5) * vec2(aspect, 1.0);
+    // The camera (settings scene_flow.cam_*): it leans from straight down, so the ribbons and the picture under them lie as a floor that
+    // runs away from it, nearer at the bottom of the picture and fading into haze toward the top. The middle stays put, under the
+    // crystal. away: how far off this pixel's piece of floor is, 1 in the middle. ground: where on the picture it lies.
+    float away = 1.0;
+    vec2 ground = uv;
+    if (uFlowCam.x > 0.001) {
+        float cl = cos(uFlowCam.x), sl = sin(uFlowCam.x);
+        vec3 ray = vec3(p.x, p.y * cl + sl, p.y * sl - cl);
+        away = cl / max(-ray.z, 0.05);
+        p = vec2(ray.x * away, ray.y * away - sl);
+        ground = 1.0 - abs(1.0 - mod(0.5 + p / vec2(aspect, 1.0), 2.0));
+    }
     float c = cos(uTurn * 0.3), s = sin(uTurn * 0.3);
     p = vec2(c * p.x - s * p.y, s * p.x + c * p.y);
     // A drop (D45): the ribbons are whipped into a whirl round the crystal, then unwind.
@@ -321,7 +334,8 @@ void main() {
     } else {
         ribbons = mix(ribbonField(uStyleA, p), ribbonField(uStyleB, p), uStyleMix);
     }
-    vec3 color = mix(uColor0, texture(uPicture, uv).rgb, uPictureShow) + ribbons;
+    vec3 color = mix(uColor0, texture(uPicture, ground).rgb, uPictureShow) + ribbons;
+    if (uFlowCam.x > 0.001) color = mix(color, uColor0 * uFlowCam.z, 1.0 - exp(-max(away - 1.0, 0.0) * uFlowCam.y));
     vec4 crystal = texture(uCrystal, uv);
     color = mix(color, crystal.rgb, crystal.a * uCrystalShow);
     fragColor = vec4(color, 1.0);
@@ -7913,6 +7927,8 @@ precision highp float;
 precision highp sampler2D;
 uniform vec2 uHalf;         // the page's half size, in page units
 uniform float uPx;          // a page pixel, in page units
+uniform vec3 uOrder;        // hidden ink (Dec 29, 2026): x this layer's first place in the order the doodles are drawn; y how many places there are in all (0: no depth, as it was); z how far toward the eye this drawing sits, in places
+invariant gl_Position;      // the same place to the last bit in both drawings of a page (doodle_ribbon_depth.glsl, doodle_ribbon.glsl)
 uniform float uMorph;       // the clock of change: a whole number is a wave of it
 uniform float uTimeNow;
 uniform float uSway;
@@ -8042,11 +8058,28 @@ void main() {
     vShade = dot(vec2(-sin(angle), cos(angle)), vec2(0.6, -0.8));
     vForm = vec4(a, b, k, seed); vInk = vec3(flood, h2, aMake.z);
     vPic = textureLod(uPicture, at / uHalf * 0.5 + 0.5, 4.5).rgb;
-    gl_Position = vec4(spot / uHalf, 0.0, 1.0);
+    // A later doodle lies over an earlier one, so it is nearer the eye: the page keeps a depth for hidden ink to be left out by.
+    gl_Position = vec4(spot / uHalf, uOrder.y > 0.5 ? 1.0 - 2.0 * (uOrder.x + float(gl_InstanceID) + 1.0 + uOrder.z) / (uOrder.y + 2.0) : 0.0, 1.0);
 }
 `;
 
 // doodle_ribbon.glsl (D55).
+// doodle_ribbon_depth.glsl: where a long doodle is solid, for the page's depth (hidden ink).
+const DOODLE_RIBBON_DEPTH = `#version 300 es
+precision highp float;
+// QRTZ: hidden ink in the Doodle eye scene (Dec 29, 2026). The page's long doodles lie about twenty deep, and most of that ink is
+// under other doodles: drawing it all was most of this scene's cost on a laptop chip. Before the page is inked, the upper doodles are
+// drawn here into the page's depth alone, only where one is solid (doodle_ribbon.glsl covers the page whole there: its body is 1, so
+// nothing under it shows). The inking then leaves out whatever lies under those places. The picture is the same; only ink nobody
+// could see is not drawn. doodle_ribbon_vertex.glsl shapes them, as it does for the inking.
+uniform float uPx;          // a page pixel, in page units
+in vec2 vAt;
+in float vWide;
+void main() {
+    // doodle_ribbon.glsl's body reaches 1 where this is so; a hair further in, to be sure of it.
+    if (vWide - abs(vAt.y) < -0.0012 + uPx + 0.00002) discard;
+}
+`;
 const DOODLE_RIBBON = `#version 300 es
 precision highp float;
 precision highp sampler2D;
@@ -8144,6 +8177,7 @@ const DOODLE_SHAPE_VERTEX = `#version 300 es
 precision highp float;
 precision highp sampler2D;
 uniform vec2 uHalf;
+uniform vec3 uOrder;        // hidden ink (Dec 29, 2026; doodle_ribbon_vertex.glsl has the same): x this layer's first place in the drawing order; y how many places in all (0: no depth); z how far toward the eye, in places
 uniform float uMorph;
 uniform float uTimeNow;
 uniform float uSway;
@@ -8227,7 +8261,7 @@ void main() {
     vInk.x = vRise > 0.5 ? 0.80 : max(vInk.x, step(0.70, h) * smoothstep(0.40, 0.95, loud));
     if (vRise > 0.5) vInk.y = 0.3 + 0.22 * mod(aMake.y, 4.0);       // each colour in its turn
     vPic = textureLod(uPicture, at / uHalf * 0.5 + 0.5, 4.5).rgb;
-    gl_Position = vec4((at + vec2(c * d.x - s * d.y, s * d.x + c * d.y)) / uHalf, 0.0, 1.0);
+    gl_Position = vec4((at + vec2(c * d.x - s * d.y, s * d.x + c * d.y)) / uHalf, uOrder.y > 0.5 ? 1.0 - 2.0 * (uOrder.x + float(gl_InstanceID) + 1.0 + uOrder.z) / (uOrder.y + 2.0) : 0.0, 1.0);
 }
 `;
 
@@ -9454,4 +9488,4 @@ void main() {
     fragColor = vec4(gem + min(col, vec3(1.0)) * (1.0 - c.a), 1.0);
 }`;
 
-window.QRTZ_SCENES = { SUPERNOVA, FUNHOUSE, FIBRE, FIBRE_SPRAY_VERTEX, FIBRE_SPRAY, FIBRE_BACK, GARDEN_VERTEX, GARDEN_POINT, SHARDS_SOLID, SHADOWS, DOODLE_SHAPE, DOODLE_SHAPE_VERTEX, DOODLE_RIBBON, DOODLE_RIBBON_VERTEX, DOODLE, DOOR_RIDE, DOOR_LAND, DOOR_FRONT, DOOR_SKY, DOOR_CARDS, DOOR_PAINT, INK_SIM, INK, PIPES, CRYSTAL_ALONE, DOOR, CITY, VORTEX, TERRAIN, LIQUID, PICTURE_MOVE, DRIP, DRIP_SIM, TOPOGRAPHY, CRYSTAL_ROOM, CRYSTAL_FOOT, TOPO_LAND, TOPO, CYMATICS, NAME, PRISM_SCENE, BALL_BODY, BALL_VERTEX, BALL_FRAGMENT, PARTICLE_SIM, PARTICLE_VERTEX, PARTICLE_FRAGMENT, PARTICLE_OVER, TOUCH, SKIN, LENS, MIX, FLOW, MANDALA, GRID_LEVEL, LEVEL_HOLD, OIL_SLICK, PRISM_RAYS, KALEIDOSCOPE, FLUTED, CUT_GLASS, INFINITY, RIPPLES, ORGANIC, SHARDS, SHARDS_GLASS, SHARDS_FLOAT, CELL_LINES, HANGING, BLUR, FINISH_GLOW, FINISH };
+window.QRTZ_SCENES = { SUPERNOVA, FUNHOUSE, FIBRE, FIBRE_SPRAY_VERTEX, FIBRE_SPRAY, FIBRE_BACK, GARDEN_VERTEX, GARDEN_POINT, SHARDS_SOLID, SHADOWS, DOODLE_SHAPE, DOODLE_SHAPE_VERTEX, DOODLE_RIBBON_DEPTH, DOODLE_RIBBON, DOODLE_RIBBON_VERTEX, DOODLE, DOOR_RIDE, DOOR_LAND, DOOR_FRONT, DOOR_SKY, DOOR_CARDS, DOOR_PAINT, INK_SIM, INK, PIPES, CRYSTAL_ALONE, DOOR, CITY, VORTEX, TERRAIN, LIQUID, PICTURE_MOVE, DRIP, DRIP_SIM, TOPOGRAPHY, CRYSTAL_ROOM, CRYSTAL_FOOT, TOPO_LAND, TOPO, CYMATICS, NAME, PRISM_SCENE, BALL_BODY, BALL_VERTEX, BALL_FRAGMENT, PARTICLE_SIM, PARTICLE_VERTEX, PARTICLE_FRAGMENT, PARTICLE_OVER, TOUCH, SKIN, LENS, MIX, FLOW, MANDALA, GRID_LEVEL, LEVEL_HOLD, OIL_SLICK, PRISM_RAYS, KALEIDOSCOPE, FLUTED, CUT_GLASS, INFINITY, RIPPLES, ORGANIC, SHARDS, SHARDS_GLASS, SHARDS_FLOAT, CELL_LINES, HANGING, BLUR, FINISH_GLOW, FINISH };

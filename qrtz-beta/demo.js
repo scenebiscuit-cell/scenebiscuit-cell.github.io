@@ -568,7 +568,8 @@ const SETTINGS = {
     // `look_beats` beats, or at your hand, and blinks every `blink_sec` or so. `little_awake` of the little eyes are open in
     // silence, `little_music` more at full music. A drop, or `dive_bars` bars (0: never), drops the camera into the pupil in `dive_sec`.
     // The doodles are drawn live on a page `page_sharp` times as high as the picture on screen, at least `page_rows_min` and at most `page_rows` (fewer: lighter;
-    // it used to be `page_rows` whatever the window's size, most of a frame on a laptop chip), `doodles` how many, and turn into other shapes as a wave
+    // it used to be `page_rows` whatever the window's size, most of a frame on a laptop chip; `hidden_ink` 1: ink that lies under a solid doodle is not drawn,
+    // the same picture for about a fifth of the inking, 0: every doodle is drawn whole, as it was), `doodles` how many, and turn into other shapes as a wave
     // of change crosses every `morph_beats` beats; they sway `weed`, and they crawl: each creeps `crawl` of its size along a path of its own, a step and a
     // rest, rocking `crawl_rock` radians (a wave of `crawl_wriggle` runs down the long ones), `crawl_speed` steps a second at full music, `crawl_still` of that in
     // silence and `crawl_mids` more at full mids. With the sound (the owner: "more auditory reactive"): every doodle swells `react_swell` with its own band of
@@ -584,7 +585,7 @@ const SETTINGS = {
     // upper and lower lid, how pointed, brow (over 0 lowered), iris size. kinds: pupil, swirl, rings, colour, 1 for anime, its style
     // (0 glossy, in ink: 1 rings, 2 black, 3 strokes, 4 a dot; these take one of `ink_moods`). A tenth number in a mood: lids cut straight. layouts: x, y, size.
     // The light mirrored in the eyes goes round above them in `lamp_sec` and changes form every `lamp_beats`.
-    doodle: { zoom: 1.36, breathe: 0.03, flow_sec: 70, flow_mids: 1, sway: 0.009, sway_mids: 0.016, twist: 0.1, twist_bass: 0.2, ring_speed: 1.15, ring_push: 0.055, ink: 0.85, tint: 0.3, pupil: 0.4, pupil_bass: 0.2, open: 0.94, blink_sec: 6, look_beats: 4, little_awake: 0.45, little_music: 0.55, hand_hold: 0.25, crystal_size: 2.3, picture: 1, picture_page: 0.3, picture_ring: 0.2, picture_clear: 0, pump: 0.35, band_push: 0.05, hit: 2.4, eye_bass: 0.07, eye_rock: 0.03, morph_music: 0.8, risers: 3, rise_beats: 32, rise_size: 0.17, rise_wait: 24, rise_pulse: 0.1, ring_beats: 2, drop_ring: 2.2, drop_pump: 1.2, drop_twist: 0.5, dive_sec: 13, dive_bars: 64, dive_chain: 4, dive_chain_sec: 8, drop_dives: 1, dive_turns: 1, dive_counter: 2, dive_twist: 0.5, dive_weave: 0.05, dive_bass: 0.2, dive_small: 0.55, land_ring: 1.6, land_blow: 0.5, crystal_gone: 0.09, crystal_fly: 2.5, level_hold: 1, level: 1, level_gain: 1.8, level_sec: 2, page_rows: 1440, page_sharp: 1.4, page_rows_min: 360, doodles: 1, weed: 0.12, weed_mids: 0.4, crawl: 0.14, crawl_rock: 0.1, crawl_wriggle: 0.2, crawl_speed: 1.5, crawl_still: 0.5, crawl_mids: 0.6, react_swell: 0.2, react_hop: 0.13, beat_hop: 0.1, react_wriggle: 1.3, beat_hold: 0.08, beat_rise: 0.06, beat_fall: 0.25, react_focus: 0.7, focus_size: 0.3, focus_sec: 9, focus_gain: 1.8, morph_beats: 16, mood_beats: 16, kind_beats: 32, layout_beats: 48, alone: 0.5, lamp_sec: 24, lamp_beats: 12, blink_takes: 0.42,
+    doodle: { zoom: 1.36, breathe: 0.03, flow_sec: 70, flow_mids: 1, sway: 0.009, sway_mids: 0.016, twist: 0.1, twist_bass: 0.2, ring_speed: 1.15, ring_push: 0.055, ink: 0.85, tint: 0.3, pupil: 0.4, pupil_bass: 0.2, open: 0.94, blink_sec: 6, look_beats: 4, little_awake: 0.45, little_music: 0.55, hand_hold: 0.25, crystal_size: 2.3, picture: 1, picture_page: 0.3, picture_ring: 0.2, picture_clear: 0, pump: 0.35, band_push: 0.05, hit: 2.4, eye_bass: 0.07, eye_rock: 0.03, morph_music: 0.8, risers: 3, rise_beats: 32, rise_size: 0.17, rise_wait: 24, rise_pulse: 0.1, ring_beats: 2, drop_ring: 2.2, drop_pump: 1.2, drop_twist: 0.5, dive_sec: 13, dive_bars: 64, dive_chain: 4, dive_chain_sec: 8, drop_dives: 1, dive_turns: 1, dive_counter: 2, dive_twist: 0.5, dive_weave: 0.05, dive_bass: 0.2, dive_small: 0.55, land_ring: 1.6, land_blow: 0.5, crystal_gone: 0.09, crystal_fly: 2.5, level_hold: 1, level: 1, level_gain: 1.8, level_sec: 2, page_rows: 1440, page_sharp: 1.4, page_rows_min: 360, hidden_ink: 1, doodles: 1, weed: 0.12, weed_mids: 0.4, crawl: 0.14, crawl_rock: 0.1, crawl_wriggle: 0.2, crawl_speed: 1.5, crawl_still: 0.5, crawl_mids: 0.6, react_swell: 0.2, react_hop: 0.13, beat_hop: 0.1, react_wriggle: 1.3, beat_hold: 0.08, beat_rise: 0.06, beat_fall: 0.25, react_focus: 0.7, focus_size: 0.3, focus_sec: 9, focus_gain: 1.8, morph_beats: 16, mood_beats: 16, kind_beats: 32, layout_beats: 48, alone: 0.5, lamp_sec: 24, lamp_beats: 12, blink_takes: 0.42,
         kinds: [[0, 0, 0, 0], [1, 0, 0, 3], [2, 0, 0, 2], [3, 0.4, 0, 1], [4, 0, 0.6, 0], [5, 0, 0, 1], [6, 0.3, 0, 2], [0, 2.2, 0.9, 0], [7, 0, 0, 1, 1, 0], [8, 0, 0, 2, 1, 0], [1, 0, 0, 0, 1, 0], [0, 0, 0, 3, 1, 0], [3, 0, 0, 1, 1, 0], [4, 0, 0, 2, 1, 0], [0, 0, 0, 1, 1, 1], [7, 0, 0, 0, 1, 2], [7, 0, 0, 2, 1, 3], [0, 0, 0, 3, 1, 4]],
         ink_moods: ['blade', 'heavy', 'block', 'dome', 'scowl', 'sly'], anime_real: 1, anime_looks: [0, 1, 2, 3, 4, 5], anime_mood: 0.8, anime_moods: ['doe', 'gentle', 'cat', 'dreamy', 'wide', 'smile'], techniques: [0, 1, 2, 3, 4], technique_change: 0.7,
         moods: { calm: [0.52, 0.285, 0.285, 0, 0, 0, 1.12, 0, 1], scowl: [0.55, 0.2, 0.22, -0.12, -0.75, 0.1, 0.8, 0.95, 0.95], wide: [0.46, 0.37, 0.36, 0, 0, 0, 0.62, -0.75, 0.82], squint: [0.56, 0.13, 0.12, -0.05, -0.25, 0, 0.75, 0.55, 0.95], sly: [0.6, 0.21, 0.13, 0.16, 0.45, 0.3, 1.0, 0.35, 1.0], sleepy: [0.52, 0.12, 0.27, 0, 0.1, 0, 0.55, -0.35, 1.05], smile: [0.52, 0.3, 0.05, 0, 0, 0, 0.95, -0.45, 1.0], sad: [0.5, 0.24, 0.25, 0.14, 0.6, -0.1, 0.95, 0.5, 1.05], owl: [0.36, 0.36, 0.36, 0, 0, 0, 0.5, 0, 1.35], tall: [0.27, 0.46, 0.46, 0, 0, 0, 0.95, 0, 0.95], sharp: [0.66, 0.19, 0.17, 0.1, -0.35, -0.35, 1.5, 0.7, 0.85], blade: [0.58, 0.16, 0.14, -0.04, -0.38, 0.1, 0.9, 0.6, 1.0, 1], heavy: [0.56, 0.10, 0.17, 0, 0.14, 0, 0.8, 0, 1.0, 0.9], block: [0.40, 0.23, 0.22, 0, -0.12, 0, 0.4, 0.3, 1.05, 1], dome: [0.34, 0.42, 0.20, 0, 0, 0, 0.45, 0, 0.9, 0],
@@ -862,6 +863,10 @@ const SETTINGS = {
     },
     flow: {
         bars_per_look: 16, fade_bars: 8, ribbons: 6, bend: 0.12, picture: 0.5, crystal: 1,
+        // The camera (Dec 29, 2026; as the Grid's and the Cymatics'): cam_lean: how far it leans from straight down at most, radians (0: the
+        // flat view, as it was), cam_lean_min at least, there and back every cam_lean_sec seconds; cam_haze: how fast the far floor fades
+        // into haze; cam_haze_light: the haze's brightness, against the darkest colour. The tunnel look keeps the flat view.
+        cam_lean: 0.62, cam_lean_min: 0.1, cam_lean_sec: 58, cam_haze: 1.4, cam_haze_light: 0.8,
         looks: [{ style: 0, width: 0.035, invert: 0 }, { style: 1, width: 0.05, invert: 1 }, { style: 2, width: 0.03, invert: 0 },
                 { style: 4, width: 0.04, invert: 1 }, { style: 5, width: 0.05, invert: 0 }, { style: 0, width: 0.07, invert: 1 },
                 { style: 2, width: 0.055, invert: 1 }],
@@ -869,6 +874,10 @@ const SETTINGS = {
     // scene_organic in settings.json.
     organic: {
         bars_per_look: 16, fade_bars: 8, bend: 0.25, picture: 0.45, crystal: 1, trail: 0.25, trail_zoom: 1.003,
+        // Wet paint (Dec 29, 2026): the paint is lit as a thick wet surface, so each wash, vein and contour line stands up as a ridge
+        // with a lit side, a shaded side and a line of shine. relief: how deep (0: flat paint, as it was); relief_shine: how bright
+        // the shine is; relief_tight: how tight (higher is a thinner line); relief_shade: how far the slopes are lit and shaded, 0 to 1.
+        relief: 0.11, relief_shine: 0.3, relief_tight: 48, relief_shade: 0.5,
         looks: [{ style: 'washes', scale: 1.3, warp: 2.2, invert: 0 }, { style: 'marble', scale: 1.0, warp: 2.6, invert: 0 },
                 { style: 'contours', scale: 0.9, warp: 1.6, invert: 1 }, { style: 'rings', scale: 1.5, warp: 1.2, invert: 0 },
                 { style: 'washes', scale: 2.4, warp: 3.2, invert: 1 }, { style: 'marble', scale: 1.8, warp: 1.4, invert: 1 }],
@@ -2675,6 +2684,8 @@ class DoodleInk {
     constructor(gl) {
         this.gl = gl; const C = window.QRTZ_SCENES, S = window.QRTZ_SHADERS;
         this.ribbon = this.program(C.DOODLE_RIBBON_VERTEX, C.DOODLE_RIBBON); this.shape = this.program(C.DOODLE_SHAPE_VERTEX, C.DOODLE_SHAPE);
+        // Hidden ink (doodle_ribbon_depth.glsl): where a long doodle is solid. If it can't be built the page is drawn whole, as it was.
+        this.solid = C.DOODLE_RIBBON_DEPTH ? this.program(C.DOODLE_RIBBON_VERTEX, C.DOODLE_RIBBON_DEPTH) : null;
         this.target = null; this.rows = 0;
         // The drawings that have come up out of the page: a list written anew each frame.
         const array = gl.createVertexArray(), buffer = gl.createBuffer(); gl.bindVertexArray(array); gl.bindBuffer(gl.ARRAY_BUFFER, buffer); gl.bufferData(gl.ARRAY_BUFFER, 16 * 32, gl.DYNAMIC_DRAW);
@@ -2692,7 +2703,7 @@ class DoodleInk {
     // The shaders take some seconds to build, so they do it in the background; the scene on screen stays up meanwhile.
     get ready() {
         const gl = this.gl, later = gl.getExtension('KHR_parallel_shader_compile');
-        return [this.ribbon, this.shape].every((p) => p.built || !later || gl.getProgramParameter(p.program, later.COMPLETION_STATUS_KHR));
+        return [this.ribbon, this.shape, this.solid].every((p) => !p || p.built || !later || gl.getProgramParameter(p.program, later.COMPLETION_STATUS_KHR));
     }
     finish() {
         const gl = this.gl;
@@ -2700,6 +2711,7 @@ class DoodleInk {
             p.built = true; if (gl.getProgramParameter(p.program, gl.LINK_STATUS)) continue;
             throw new Error('doodle shader: ' + gl.getAttachedShaders(p.program).map((h) => gl.getShaderInfoLog(h)).join(' ') + gl.getProgramInfoLog(p.program));
         }
+        if (this.solid && !this.solid.built) { this.solid.built = true; if (!gl.getProgramParameter(this.solid.program, gl.LINK_STATUS)) this.solid = null; }
     }
     // Deal a page: where every doodle is rooted, how it lies, its length, width and seed, in the order they are drawn.
     deal(c) {
@@ -2708,8 +2720,9 @@ class DoodleInk {
         const flow = (x, y) => 2.6 * noise(x * 1.7 + 9, y * 1.7) + 1.4 * noise(x * 4.1, y * 4.1 + 5), low = [], high = [], round = [], taken = [];
         const many = Math.max(c.doodles, 0.2) ** -0.5;
         // Three depths of long doodles under the round ones, the deepest the biggest and darkest.
+        const depths = [];                                      // how many doodles came before each depth
         for (const [step, long, wide, dark] of [[0.105, 0.58, 0.046, 0.34], [0.072, 0.40, 0.030, 0.15], [0.050, 0.27, 0.0185, 0]]) {
-            const gap = step * many, spots = [];
+            const gap = step * many, spots = []; depths.push(low.length / 8);
             for (let x = -1.9; x < 1.9; x += gap) for (let y = -1.12; y < 1.12; y += gap) spots.push([x + any(-0.5, 0.5) * gap, y + any(-0.5, 0.5) * gap]);
             for (let i = spots.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [spots[i], spots[j]] = [spots[j], spots[i]]; }
             for (const [x, y] of spots) low.push(x, y, flow(x, y) + any(-0.3, 0.3) + (Math.random() < 0.35 ? Math.PI : 0), long * any(0.6, 1.25), wide * any(0.7, 1.3), any(0, 900), dark, 0);
@@ -2728,24 +2741,56 @@ class DoodleInk {
             for (const i of [0, 1]) { gl.enableVertexAttribArray(i); gl.vertexAttribPointer(i, 4, gl.FLOAT, false, 32, i * 16); gl.vertexAttribDivisor(i, 1); }
             gl.bindVertexArray(null); gl.bindBuffer(gl.ARRAY_BUFFER, null); return { array, buffer, count: list.length / 8, steps };
         };
-        return { layers: [['ribbon', load(low, 34)], ['shape', load(round, 4)], ['ribbon', load(high, 34)]], places: taken };
+        // Hidden ink's depth takes the lower doodles from their uppermost depth on: the same list, begun further along.
+        const lower = load(low, 34), array = gl.createVertexArray(); gl.bindVertexArray(array); gl.bindBuffer(gl.ARRAY_BUFFER, lower.buffer);
+        for (const i of [0, 1]) { gl.enableVertexAttribArray(i); gl.vertexAttribPointer(i, 4, gl.FLOAT, false, 32, depths[2] * 32 + i * 16); gl.vertexAttribDivisor(i, 1); }
+        gl.bindVertexArray(null); gl.bindBuffer(gl.ARRAY_BUFFER, null); lower.upper = { array, count: lower.count - depths[2], first: depths[2], steps: 34 };
+        return { layers: [['ribbon', lower], ['shape', load(round, 4)], ['ribbon', load(high, 34)]], places: taken };
     }
-    drop(page) { for (const [, l] of page.layers) { this.gl.deleteVertexArray(l.array); this.gl.deleteBuffer(l.buffer); } }
+    drop(page) { for (const [, l] of page.layers) { this.gl.deleteVertexArray(l.array); if (l.upper) this.gl.deleteVertexArray(l.upper.array); this.gl.deleteBuffer(l.buffer); } }
     size(rows) {
         if (this.rows === rows) return;
         for (const t of this.targets || []) { this.gl.deleteFramebuffer(t.framebuffer); this.gl.deleteTexture(t.texture); }
         this.rows = rows; this.targets = [0, 1].map(() => makeTarget(this.gl, Math.round(rows * 16 / 9), rows, true));
+        // Hidden ink: the page keeps a depth (how near the eye the ink at each place is), one for both pages, since each is cleared
+        // before it is drawn. Where the graphics chip won't take one, `deep` stays false and the page is drawn whole, as it was.
+        const gl = this.gl; if (this.depth) gl.deleteRenderbuffer(this.depth);
+        this.depth = gl.createRenderbuffer(); gl.bindRenderbuffer(gl.RENDERBUFFER, this.depth); gl.renderbufferStorage(gl.RENDERBUFFER, gl.DEPTH_COMPONENT24, Math.round(rows * 16 / 9), rows);
+        this.deep = true;
+        for (const t of this.targets) { gl.bindFramebuffer(gl.FRAMEBUFFER, t.framebuffer); gl.framebufferRenderbuffer(gl.FRAMEBUFFER, gl.DEPTH_ATTACHMENT, gl.RENDERBUFFER, this.depth); if (gl.checkFramebufferStatus(gl.FRAMEBUFFER) !== gl.FRAMEBUFFER_COMPLETE) this.deep = false; }
+        if (!this.deep) for (const t of this.targets) { gl.bindFramebuffer(gl.FRAMEBUFFER, t.framebuffer); gl.framebufferRenderbuffer(gl.FRAMEBUFFER, gl.DEPTH_ATTACHMENT, gl.RENDERBUFFER, null); }
+        gl.bindRenderbuffer(gl.RENDERBUFFER, null); gl.bindFramebuffer(gl.FRAMEBUFFER, null);
     }
     draw(page, target, uniforms, textures, up) {
-        this.finish(); const gl = this.gl, blend = gl.isEnabled(gl.BLEND), width = Math.round(this.rows * 16 / 9);
-        gl.bindFramebuffer(gl.FRAMEBUFFER, target.framebuffer); gl.viewport(0, 0, width, this.rows); gl.clearColor(0.018, 0.020, 0.030, 1); gl.clear(gl.COLOR_BUFFER_BIT);
-        gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
-        for (const [kind, layer] of up ? [...page.layers, ['shape', this.up]] : page.layers) {
-            const p = this[kind], at = (n) => (n in p.where ? p.where[n] : (p.where[n] = gl.getUniformLocation(p.program, n))); gl.useProgram(p.program);
+        this.finish(); const gl = this.gl, blend = gl.isEnabled(gl.BLEND), depthOn = gl.isEnabled(gl.DEPTH_TEST), width = Math.round(this.rows * 16 / 9);
+        const layers = up ? [...page.layers, ['shape', this.up]] : page.layers, places = layers.reduce((n, [, l]) => n + l.count, 0);
+        // Hidden ink (settings doodle.hidden_ink; Dec 29, 2026): the long doodles lie about twenty deep and most of that ink is under other
+        // doodles, which was most of this scene's cost on a laptop chip. Every doodle has a place in the drawing order (a later one is nearer
+        // the eye). First the upper doodles are drawn into the page's depth alone, only where one is solid; then the page is inked as
+        // before, in the same order, and the graphics chip leaves out whatever lies under a solid place. The same picture, less work.
+        const hidden = SETTINGS.doodle.hidden_ink > 0 && this.deep && this.solid ? places : 0;
+        const inked = (p, layer, first, toward) => {
+            const at = (n) => (n in p.where ? p.where[n] : (p.where[n] = gl.getUniformLocation(p.program, n))); gl.useProgram(p.program);
             for (const n in uniforms) { const v = uniforms[n], l = at(n); if (l === null) continue; if (Array.isArray(v)) gl['uniform' + v.length + 'fv'](l, v); else gl.uniform1f(l, v); }
             let unit = 0; for (const n in textures) { gl.activeTexture(gl.TEXTURE0 + unit); gl.bindTexture(gl.TEXTURE_2D, textures[n]); gl.uniform1i(at(n), unit++); }
+            const order = at('uOrder'); if (order !== null) gl.uniform3f(order, first, hidden, toward);
             gl.bindVertexArray(layer.array); gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, layer.steps, layer.count);
+        };
+        gl.bindFramebuffer(gl.FRAMEBUFFER, target.framebuffer); gl.viewport(0, 0, width, this.rows); gl.clearColor(0.018, 0.020, 0.030, 1); gl.depthMask(true);
+        gl.clear(gl.COLOR_BUFFER_BIT | (hidden ? gl.DEPTH_BUFFER_BIT : 0));
+        if (hidden) {
+            // The depth alone, nearest layer first: the long doodles' solid parts (of the lower ones only the uppermost depth, layer.upper:
+            // the two under it lie beneath nearly everything and hide next to nothing).
+            gl.enable(gl.DEPTH_TEST); gl.depthFunc(gl.LESS); gl.colorMask(false, false, false, false); gl.disable(gl.BLEND);
+            let first = places;
+            for (let i = layers.length - 1; i >= 0; i--) { const [kind, layer] = layers[i]; first -= layer.count; if (kind === 'ribbon') { const u = layer.upper || layer; inked(this.solid, u, first + (u.first || 0), 0); } }
+            // The inking: a doodle's ink is drawn where nothing solid lies over it (its own solid part is itself, a quarter place nearer).
+            gl.colorMask(true, true, true, true); gl.depthMask(false); gl.depthFunc(gl.LEQUAL);
         }
+        gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
+        let first = 0;
+        for (const [kind, layer] of layers) { inked(this[kind], layer, first, 0.25); first += layer.count; }
+        if (hidden) { gl.depthMask(true); gl.depthFunc(gl.LESS); if (!depthOn) gl.disable(gl.DEPTH_TEST); }
         gl.bindVertexArray(null); gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, target.texture); gl.generateMipmap(gl.TEXTURE_2D);
         if (!blend) gl.disable(gl.BLEND);
     }
@@ -5103,6 +5148,12 @@ class Demo {
             }), textures);
         } else if (name === 'flow') {
             const f = SETTINGS.flow;
+            // The camera leans slowly there and back; the tunnel look (style 5) is a view down a tunnel already and keeps the flat one.
+            const cam = this.flowCam || (this.flowCam = { at: now, phase: 0.35 });
+            cam.phase = (cam.phase + Math.min(Math.max(now - cam.at, 0), 0.1) / Math.max(f.cam_lean_sec, 1)) % 1; cam.at = now;
+            const tunnel = (Math.round(scene.flowStyleA) === 5 ? 1 - scene.flowMix : 0) + (Math.round(scene.flowStyleB) === 5 ? scene.flowMix : 0);
+            const lean = f.cam_lean > 0 ? (f.cam_lean_min + (f.cam_lean - f.cam_lean_min) * (0.5 - 0.5 * Math.cos(cam.phase * 2 * Math.PI))) * (1 - Math.min(Math.max(tunnel, 0), 1)) : 0;
+            shared.uFlowCam = [lean, f.cam_haze, f.cam_haze_light];
             this.scenePasses.flow.draw(fb, width, height, Object.assign(shared, {
                 uStyleA: scene.flowStyleA, uStyleB: scene.flowStyleB, uStyleMix: scene.flowMix, uInvert: scene.flowInvert,
                 uRibbons: f.ribbons, uWidth: scene.flowWidth, uBend: f.bend, uPictureShow: f.picture, uCrystalShow: f.crystal,
@@ -5190,6 +5241,7 @@ class Demo {
                 uWashScale: scene.organicScale, uWashWarp: scene.organicWarp, uBend: o.bend, uCrystal: o.crystal,
                 uTrail: o.trail, uTrailZoom: o.trail_zoom, uStyleA: scene.organicStyleA, uStyleB: scene.organicStyleB,
                 uStyleMix: scene.organicMix, uInvert: scene.organicInvert, uPicture: o.picture * this.hasPhotos,
+                uRelief: [o.relief || 0, o.relief_shine || 0, o.relief_tight || 1, o.relief_shade || 0],
             }), { sIn0: this.crystalShown(), sIn1: last.texture, sIn2: this.picture.texture });
             this.organicFlip = 1 - this.organicFlip;
             this.mixPass.draw(fb, width, height, { uMix: 0 }, { uA: out.texture, uB: out.texture });
