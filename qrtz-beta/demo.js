@@ -40,7 +40,8 @@ const SETTINGS = {
     // each a set of these values; the panel's sliders change them and are remembered on that computer.
     // settings.json "look_link" (Dec 29, 2026): Share look. `address`: where a shared look's link points when QRTZ runs as the app, which has no
     // address of its own (on the website the link is the page's own address).
-    look_link: { address: 'https://scenebiscuit.com/qrtz-beta/' },
+    start_up: { shaders_at_once: 2 },   // how many of the shaders the page does not wait for are being built at a time (see Pass.beginHeld)
+    look_link: { address: 'https://scenebiscuit.com/qrtz-beta/', keep: 40 },      // keep: how many looks the saved list holds
     // settings.json "alive" (Dec 28, 2026; the owner, after the Doodle eye's crawl: "make the whole scene alive. for every scene"):
     // the living layer, in the finishing pass (finish.glsl). The picture is laid out in soft patches `cell` picture heights
     // across (finer ones, `fine` of that, under them), and each creeps up to `amount` picture heights along a path of its own,
@@ -2421,10 +2422,15 @@ class SceneBrain {
         // Drops take turns between the scenes on the list. A scene the operator holds stays: its own
         // drop plays there (drop_keeps_held_scene), instead of the picture leaving for another scene.
         if (drop && !this.dropWasUp && !(this.held !== null && cfg.drop_keeps_held_scene)) {
-            const scenes = cfg.drop_scenes;
-            this.current = this.target = this.names.indexOf(scenes[this.dropTurn % scenes.length]);
-            this.dropTurn++; this.visiting = false; this.fadeBars = null; this.wanted = null; this.sinceChange = 0; this.onSceneBars = 0;
-            if (rotating) { this.autoPick = this.current; this.guest = true; }   // the drop's scene plays its turn, then Auto moves on
+            // The next scene in turn whose shader is built (in the first seconds after opening one may not be yet); if none is, the drop
+            // plays on the scene that is up.
+            const scenes = cfg.drop_scenes, built = (turn) => !this.isReady || this.isReady(scenes[turn % scenes.length]);
+            let turn = this.dropTurn; while (turn < this.dropTurn + scenes.length && !built(turn)) turn++;
+            if (turn < this.dropTurn + scenes.length) {
+                this.current = this.target = this.names.indexOf(scenes[turn % scenes.length]);
+                this.dropTurn = turn + 1; this.visiting = false; this.fadeBars = null; this.wanted = null; this.sinceChange = 0; this.onSceneBars = 0;
+                if (rotating) { this.autoPick = this.current; this.guest = true; }   // the drop's scene plays its turn, then Auto moves on
+            }
         }
         this.dropWasUp = drop;
         const auto = rotating ? this.rotate(mood, rot) : this.bandFor(cfg.override_bpm || bpm, cfg.band_margin_bpm);
@@ -2560,18 +2566,15 @@ class Pass {
     constructor(gl, fragment, later, vertex) {
         const S = window.QRTZ_SHADERS;
         this.gl = gl;
-        this.program = gl.createProgram();
+        this.program = null;
         this.parallel = later ? gl.getExtension('KHR_parallel_shader_compile') : null;
-        this.shaders = [];
-        for (const [kind, source] of [[gl.VERTEX_SHADER, vertex || S.VERTEX], [gl.FRAGMENT_SHADER, fragment]]) {
-            const shader = gl.createShader(kind);
-            gl.shaderSource(shader, source);
-            gl.compileShader(shader);
-            gl.attachShader(this.program, shader);
-            this.shaders.push(shader);
-        }
-        gl.linkProgram(this.program);
+        this.shaders = []; this.sources = [vertex || S.VERTEX, fragment];
         this.built = false; this.failed = false;
+        // (Dec 29, 2026) A shader the page does not wait for is not handed to the graphics driver here either, but once the
+        // first picture is up (Pass.beginHeld). A laptop chip builds them one after another, so the ones the page waits for
+        // stood in line behind these: on the weak test chip the page took 18 s to open the first time.
+        this.held = !!this.parallel && !Pass.begun;
+        if (this.held) Pass.heldList.push(this); else this.begin();
         // (Dec 23, 2026) Start-up: asking a shader whether it built makes the page wait for it, and the
         // engine has about sixty, so opening took ten seconds, one shader after another. Now every shader
         // is handed to the graphics driver first and none is asked until all are in (Pass.finishAll, at
@@ -2580,6 +2583,32 @@ class Pass {
         if (this.waiting) Pass.waitingList.push(this);
         this.locations = {};
     }
+    // Hand the shader to the graphics driver, which starts building it.
+    begin() {
+        const gl = this.gl;
+        this.held = false;
+        this.program = gl.createProgram();
+        [gl.VERTEX_SHADER, gl.FRAGMENT_SHADER].forEach((kind, i) => {
+            const shader = gl.createShader(kind);
+            gl.shaderSource(shader, this.sources[i]);
+            gl.compileShader(shader);
+            gl.attachShader(this.program, shader);
+            this.shaders.push(shader);
+        });
+        gl.linkProgram(this.program);
+    }
+    // The shaders that were held back go to the driver, `first` ones first (the scene on screen, the crystal), the rest in the
+    // order they were made, and never more than `atOnce` being built at a time: handed over all together, the picture stood
+    // still for 24 s on the weak test chip while the driver worked through them. Called once a frame until none is left.
+    // From the first call on, a new shader goes to the driver as it is made.
+    static beginHeld(first = [], atOnce = Infinity) {
+        if (!Pass.begun) Pass.heldList = [...first.filter((pass) => pass && pass.held), ...Pass.heldList.filter((pass) => !first.includes(pass))];
+        Pass.begun = true;
+        Pass.building = Pass.building.filter((pass) => !pass.ready() && !pass.failed);
+        while (Pass.heldList.length && Pass.building.length < atOnce) { const pass = Pass.heldList.shift(); if (pass.held) { pass.begin(); Pass.building.push(pass); } }
+    }
+    // A held shader that is wanted now goes to the front of the line.
+    static sooner(passes) { const wanted = passes.filter((pass) => pass && pass.held); if (wanted.length) Pass.heldList = [...wanted, ...Pass.heldList.filter((pass) => !wanted.includes(pass))]; }
     // Wait for a shader that was not built `later`, and stop with its error if it failed (as at set-up before).
     finish() {
         if (!this.waiting) return;
@@ -2594,7 +2623,7 @@ class Pass {
     // console, and stays not ready (its crystal is left out; the picture carries on).
     ready() {
         if (this.built) return true;
-        if (this.failed) return false;
+        if (this.failed || this.held) return false;
         // A shader made after the engine's set-up is waited for here, the first time it is drawn.
         if (this.waiting) {
             try { this.finish(); return true; }
@@ -2677,6 +2706,7 @@ function makeTarget(gl, width, height, mipmaps) {
     return { texture, framebuffer, width, height };
 }
 Pass.waitingList = [];
+Pass.heldList = []; Pass.building = []; Pass.begun = false;
 
 // The Doodle eye scene (D55). DoodleInk draws a page of doodles live: every one is a shape the graphics card bends, so a leaf
 // can become a worm or a feather, and a mask a flower (doodle_ribbon*.glsl, doodle_shape*.glsl). Each page is dealt afresh.
@@ -2803,8 +2833,9 @@ const FORMS_UP = [1, 2, 3, 4, 5, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19
 // (`moods`: how the lids sit) and their kinds (pupil and iris) change with the music, each change behind a blink. They look about,
 // and at the hand; every little eye has a mind of its own; a drop sends the camera into the first one's pupil, where another page is.
 class DoodlePage {
-    constructor(gl) {
-        this.gl = gl; this.ink = new DoodleInk(gl); this.last = null; this.phase = 0; this.quiet = 0;
+    // `ink`: the shaders that draw the doodles, where the engine had them built ahead (see the end of Demo's set-up).
+    constructor(gl, ink) {
+        this.gl = gl; this.ink = ink || new DoodleInk(gl); this.last = null; this.phase = 0; this.quiet = 0;
         const c = SETTINGS.doodle; this.page = this.ink.deal(c); this.next = this.ink.deal(c);
         this.lids = this.table(7, 8); this.eyes = this.table(80, 1);
         this.risers = []; this.bands = new Array(16).fill(0); this.usual = new Array(16).fill(0); this.hits = new Array(16).fill(0);
@@ -4102,13 +4133,15 @@ class Demo {
         const C = window.QRTZ_SCENES;
         this.lensPass = new Pass(gl, C.LENS);
         this.mixPass = new Pass(gl, C.MIX);
-        this.scenePasses = { flow: new Pass(gl, C.FLOW), mandala: new Pass(gl, C.MANDALA), prism: new Pass(gl, C.PRISM_SCENE), cymatics: new Pass(gl, C.CYMATICS),
-                             topography: new Pass(gl, C.TOPOGRAPHY), drip: new Pass(gl, C.DRIP), liquid: new Pass(gl, C.LIQUID), terrain: new Pass(gl, C.TERRAIN), vortex: new Pass(gl, C.VORTEX), city: new Pass(gl, C.CITY), door: new Pass(gl, C.DOOR, true), pipes: new Pass(gl, C.FIBRE), shadows: new Pass(gl, C.SHADOWS), funhouse: new Pass(gl, C.FUNHOUSE), supernova: new Pass(gl, C.SUPERNOVA), ink: new Pass(gl, C.INK, true), doodle: new Pass(gl, C.DOODLE, true) };
+        // (Dec 29, 2026) No scene's shader is waited for at start-up any more: the scene on screen gets its own first, the rest follow
+        // in the background, and a scene that is not built yet is not changed to (sceneReady).
+        this.scenePasses = { flow: new Pass(gl, C.FLOW, true), mandala: new Pass(gl, C.MANDALA, true), prism: new Pass(gl, C.PRISM_SCENE, true), cymatics: new Pass(gl, C.CYMATICS, true),
+                             topography: new Pass(gl, C.TOPOGRAPHY, true), drip: new Pass(gl, C.DRIP, true), liquid: new Pass(gl, C.LIQUID, true), terrain: new Pass(gl, C.TERRAIN, true), vortex: new Pass(gl, C.VORTEX, true), city: new Pass(gl, C.CITY, true), door: new Pass(gl, C.DOOR, true), pipes: new Pass(gl, C.FIBRE, true), shadows: new Pass(gl, C.SHADOWS, true), funhouse: new Pass(gl, C.FUNHOUSE, true), supernova: new Pass(gl, C.SUPERNOVA, true), ink: new Pass(gl, C.INK, true), doodle: new Pass(gl, C.DOODLE, true) };
         this.inkSimPass = new Pass(gl, C.INK_SIM, true);   // the Ink scene's fluid (D54); made when the scene is first wanted
         this.fibreSpray = new FibreSpray(gl, C);           // Fibre optics as real strands (Dec 28, 2026); its shaders build in the background
         // The Garden (D89): its plants are points of light drawn the same way; its clock, its camera and the kick on its way up the stems.
         this.gardenSpray = new FibreSpray(gl, C, { vertex: C.GARDEN_VERTEX, fragment: C.GARDEN_POINT });
-        this.scenePasses.garden = new Pass(gl, C.FIBRE_BACK);
+        this.scenePasses.garden = new Pass(gl, C.FIBRE_BACK, true);
         this.gardenState = { clock: 0, target: 0, sinceBeat: 0, beats: 0, lastBurst: 0, burst: 0, mids: 0, colorTurn: 0, yaw: 0, way: 1, wayTo: 1, kick: new KickWind(), flex: [0, 0, 0, 0],
                              to: { pitch: 0.3, dist: 2.6, zoom: 0.85, focus: 0 }, mid: { pitch: 0.3, dist: 2.6, zoom: 0.85, focus: 0 }, cam: { pitch: 0.3, dist: 2.6, zoom: 0.85, focus: 0 } };
         this.ink = null; this.inkBare = null;
@@ -4260,6 +4293,13 @@ class Demo {
         // 1.5 s, but Preview's engine then built the same shaders a second time beside Program's, and the first picture
         // came later than before, 11 s against 8.5 s.)
         Pass.finishAll();
+        // Doodle eye's own drawing shaders (Dec 29, 2026). They were first handed to the graphics driver when the scene was first
+        // clicked, and a laptop chip takes 8 to 17 seconds over them, with the old scene standing there meanwhile (measured on
+        // the weak test chip). Now Program has them built ahead, in the background, once the held shaders are through (see
+        // render, at Pass.beginHeld). Preview makes its own when it first shows the scene; by then the driver has them built.
+        this.doodleInk = null;
+        // A window that is not showing draws no frame, so there the held shaders go to the driver now, all together.
+        if (document.hidden) setTimeout(() => Pass.beginHeld(), 0);
     }
     // The light setting (settings.json "lite"; D82 in PLAN.md). Once a frame, Program looks at its own frame
     // rate and picks how small the picture is drawn (lightStep; resize() does the drawing smaller).
@@ -4580,10 +4620,12 @@ class Demo {
     // Is a scene ready to be shown? One whose shader is still being built in the background is not, nor is the
     // Wheel door before its artwork is in; the scene on screen stays until it is. (One that failed to build doesn't hold up the rest.)
     sceneReady(name) {
+        // A scene that is asked for has its shaders built next (they may still be held back in the first seconds after opening).
+        Pass.sooner(name === 'door' ? [this.scenePasses.door, this.doorLandPass, this.doorRidePass, this.doorFrontPass, this.doorSkyPass, this.doorCardsPass] : [this.scenePasses[name], name === 'ink' ? this.inkSimPass : null, name === 'drip' ? this.dripSimPass : null]);
         if (name === 'door' && !this.doorState.art) this.doorState.art = this.doorArt();
         if (name === 'ink' && !this.inkSimPass.ready() && !this.inkSimPass.failed) return false;
         if (name === 'drip' && !this.dripSimPass.ready() && !this.dripSimPass.failed) return false;
-        if (name === 'doodle') { if (!this.doodle) this.doodle = new DoodlePage(this.gl); if (!this.doodle.settled) return false; }
+        if (name === 'doodle') { if (!this.doodle) this.doodle = new DoodlePage(this.gl, this.doodleInk); if (!this.doodle.settled) return false; }
         const pass = this.scenePasses[name];
         return !pass || pass.failed || (pass.ready() && (name !== 'door' || (this.doorPictures() && this.doorState.art.waiting <= 0 && [this.doorLandPass, this.doorRidePass, this.doorFrontPass, this.doorSkyPass, this.doorCardsPass].every((p) => p.ready() || p.failed))));
     }
@@ -5024,7 +5066,7 @@ class Demo {
             else this.scenePasses.ink.draw(fb, width, height, uniforms, textures);
         } else if (name === 'doodle') {
             const dc = SETTINGS.doodle;
-            if (!this.doodle) this.doodle = new DoodlePage(this.gl);
+            if (!this.doodle) this.doodle = new DoodlePage(this.gl, this.doodleInk);
             // The eyes look at the hand once it has stayed `hold_sec` (TouchField keeps none unless Push is on Hand or Both).
             const h = this.touch.hand, point = this.touch.points[0], hand = h && h.held >= SETTINGS.touch.hold_sec ? { x: h.x, y: h.y, strength: 1 } : this.touch.installOn ? point : { x: point.x, y: point.y, strength: 0 };
             this.doodle.high = height;
@@ -6188,6 +6230,8 @@ class Demo {
         this.hangMix = Math.min(Math.max(this.hangMix + (this.hangingOn ? hangStep : -hangStep), 0), 1);
         this.motion.hang = ease(this.hangMix);
         let st = this.sceneState = this.brain.update(dt, beats.bpm, beats.barPhase, this.dropNow(sound), this.mood.value);
+        if (Pass.heldList.length) Pass.beginHeld([this.scenePasses[st.from], this.scenePasses[st.to], this.gemPass, this.structurePass], SETTINGS.start_up.shaders_at_once);
+        else if (!this.program && !this.doodleInk && !this.doodle && !Pass.building.some((pass) => !pass.ready() && !pass.failed)) this.doodleInk = new DoodleInk(this.gl);   // Doodle eye's own, last
         this.loadingScene = null;
         if (this.fixedScene) {
             // Until a fixed scene is ready, the one before it stays up (the first time, whichever is).

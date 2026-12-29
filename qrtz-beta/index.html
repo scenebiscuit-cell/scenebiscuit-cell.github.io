@@ -380,7 +380,14 @@
   .share-panel { width: min(720px, calc(100vw - 32px)); }
   .share-body { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 6px 12px; align-items: center; padding-top: 14px; }
   .share-body label { grid-column: 1 / -1; font: 500 12px/1.3 var(--sans); margin-top: 8px; }
-  .share-body input { min-width: 0; min-height: 36px; padding: 0 10px; border-radius: 8px; border: 1px solid var(--card-border); background: rgba(127, 127, 127, 0.08); color: inherit; font-size: 12px; }
+  .share-body textarea { resize: none; height: 36px; padding-top: 9px !important; font-size: 12px; }
+  .share-saved { grid-column: 1 / -1; display: grid; gap: 4px; max-height: 176px; overflow: auto; }
+  .share-saved .look { display: grid; grid-template-columns: minmax(0, 1fr) auto auto auto; gap: 6px; align-items: center; font: 500 12px/1.3 var(--sans); }
+  .share-saved .look span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .share-saved .look .btn, .share-row .btn { min-height: 28px; }
+  .share-saved p { margin: 0; }
+  .share-row { grid-column: 1 / -1; display: flex; gap: 8px; }
+  .share-body input, .share-body textarea { min-width: 0; min-height: 36px; padding: 0 10px; border-radius: 8px; border: 1px solid var(--card-border); background: rgba(127, 127, 127, 0.08); color: inherit; font-size: 12px; }
   .share-body p { grid-column: 1 / -1; margin: 6px 0 0; min-height: 1.3em; }
   .log-all { list-style: none; margin: 0; padding: 0; max-height: calc(100vh - 140px); overflow-y: auto; font: 12px/1.7 var(--mono); color: var(--text-2); }
   .log-all time { color: var(--muted); margin-right: 10px; }
@@ -1014,8 +1021,11 @@
     <input class="mono" id="share_link" readonly>
     <button class="btn" id="share_copy">Copy the link</button>
     <label for="share_paste">Got a link from a friend? Paste it here</label>
-    <input class="mono" id="share_paste" placeholder="a QRTZ link" autocomplete="off" spellcheck="false">
+    <textarea class="mono" id="share_paste" rows="1" placeholder="a QRTZ link, or several, one a line" autocomplete="off" spellcheck="false"></textarea>
     <button class="btn" id="share_use">Use it</button>
+    <label>Your saved looks, kept on this computer</label>
+    <div class="share-saved" id="share_saved"></div>
+    <div class="share-row"><button class="btn" id="share_keep" title="Keeps the look on Program in the list">Save this look</button><button class="btn" id="share_all" title="Copies every saved look as links, one a line, to send to a friend">Copy them all</button></div>
     <p class="note" id="share_said" aria-live="polite"></p>
   </div>
 </dialog>
@@ -2458,7 +2468,33 @@
   };
   {
     const panel = $('share_panel'), said = (text) => { $('share_said').textContent = text; };
-    $('share_look').onclick = () => { $('share_link').value = lookLink(); $('share_paste').value = ''; said(''); panel.showModal(); $('share_link').select(); };
+    // Saved looks (Dec 29, 2026): a list of looks kept on this computer, to click through in a set and to send to a friend whole
+    // ("Copy them all" is one link a line; pasting several lines saves them all). Only codes are kept, and each is read as data
+    // every time it is shown or used, as a pasted link is. settings look_link.keep: how many the list holds.
+    const KEEP = 'qrtz.looks', most = Math.max(Math.round(SETTINGS.look_link.keep || 40), 1);
+    const kept = () => { try { const l = JSON.parse(localStorage.getItem(KEEP) || '[]'); return Array.isArray(l) ? l.filter((c) => typeof c === 'string' && (readLook(c) || []).length).slice(0, most) : []; } catch (e) { return []; } };
+    const keep = (list) => { try { localStorage.setItem(KEEP, JSON.stringify(list.slice(0, most))); } catch (e) { /* private window: the list lasts until the page closes */ } showKept(); };
+    const linkOf = (code) => lookLink().split('#')[0] + '#' + code;
+    const bring = (code, e, what) => { const steps = readLook(code), now = !stagingClicks(e); useLook(steps, now); said((now ? 'On Program: ' : 'Staged (TAKE brings it in): ') + lookWords(steps)); log((now ? what + ': ' : 'staged a ' + what + ': ') + lookWords(steps)); };
+    const showKept = () => {
+      const box = $('share_saved'), list = kept(); box.textContent = '';
+      if (!list.length) { const p = document.createElement('p'); p.className = 'note'; p.textContent = 'None yet. Save this look keeps the one on Program.'; box.append(p); }
+      list.forEach((code, i) => {
+        const row = document.createElement('div'), name = document.createElement('span'); row.className = 'look'; name.textContent = lookWords(readLook(code));
+        const button = (text, tip, run) => { const b = document.createElement('button'); b.className = 'btn'; b.textContent = text; b.title = tip; b.onclick = run; return b; };
+        row.append(name, button('Use', 'Brings this look in', (e) => bring(code, e, 'saved look')),
+          button('Copy', 'Copies its link', async () => { try { await navigator.clipboard.writeText(linkOf(code)); said('Copied the link of ' + lookWords(readLook(code)) + '.'); } catch (err) { $('share_link').value = linkOf(code); $('share_link').select(); said('Its link is in the top box: copy it with Ctrl+C (Cmd+C on a Mac).'); } }),
+          button('Remove', 'Takes it off the list', () => { const l = kept(); l.splice(i, 1); keep(l); said('Removed.'); }));
+        box.append(row);
+      });
+    };
+    $('share_keep').onclick = () => { const code = lookCode(), l = kept().filter((c) => c !== code); l.unshift(code); keep(l); said('Saved: ' + lookWords(readLook(code)) + (l.length > most ? '. The list holds ' + most + ', so the oldest went.' : '')); };
+    $('share_all').onclick = async () => {
+      const list = kept(), text = list.map(linkOf).join('\n'); if (!list.length) { said('Nothing saved yet.'); return; }
+      try { await navigator.clipboard.writeText(text); said('Copied ' + list.length + (list.length === 1 ? ' link' : ' links, one a line') + '. Your friend pastes them into the box above.'); }
+      catch (err) { $('share_paste').value = text; $('share_paste').select(); said('They are in the box above: copy them with Ctrl+C (Cmd+C on a Mac).'); }
+    };
+    $('share_look').onclick = () => { $('share_link').value = lookLink(); $('share_paste').value = ''; said(''); showKept(); panel.showModal(); $('share_link').select(); };
     $('share_close').onclick = () => panel.close();
     panel.addEventListener('click', (e) => { if (e.target === panel) panel.close(); });
     $('share_copy').onclick = async () => {
@@ -2466,7 +2502,10 @@
       catch (err) { $('share_link').select(); said('Select the link and copy it with Ctrl+C (Cmd+C on a Mac).'); }
     };
     const use = (e) => {
-      const steps = readLook($('share_paste').value);
+      // Several links, one a line: they all go on the saved list. One: it is brought in.
+      const looks = $('share_paste').value.split(/\s+/).filter((t) => (readLook(t) || []).length).slice(0, most);
+      if (looks.length > 1) { const codes = [...new Set(looks.map((t) => t.slice(t.indexOf('#') + 1).slice(0, 600)))]; keep([...codes, ...kept().filter((c) => !codes.includes(c))]); said('Saved ' + codes.length + ' looks to your list.'); log('saved ' + codes.length + ' looks from a friend'); return; }
+      const steps = readLook(looks[0] || $('share_paste').value);
       if (!steps || !steps.length) { said('That is not a QRTZ look. Paste the whole link your friend sent.'); return; }
       const now = !stagingClicks(e);
       useLook(steps, now);
@@ -2474,7 +2513,7 @@
       log((now ? 'look from a friend: ' : 'staged a look from a friend: ') + lookWords(steps));
     };
     $('share_use').onclick = use;
-    $('share_paste').addEventListener('keydown', (e) => { if (e.key === 'Enter') use(e); });
+    $('share_paste').addEventListener('keydown', (e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); use(e); } });
     // A link that was opened: its look goes straight to Program once the picture is running.
     const fromLink = () => {
       const steps = readLook(location.hash);
