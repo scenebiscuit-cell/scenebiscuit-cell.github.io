@@ -38,6 +38,9 @@ const SETTINGS = {
     // `highlights`: how much the brightest colours wash toward white; `tone`: darks cool, brights warm; `lift`:
     // how far black is lifted; `halo`: a second glow `halo_size` times wider. `looks`: the panel's Look buttons,
     // each a set of these values; the panel's sliders change them and are remembered on that computer.
+    // settings.json "look_link" (Dec 29, 2026): Share look. `address`: where a shared look's link points when QRTZ runs as the app, which has no
+    // address of its own (on the website the link is the page's own address).
+    look_link: { address: 'https://scenebiscuit.com/qrtz-beta/' },
     // settings.json "alive" (Dec 28, 2026; the owner, after the Doodle eye's crawl: "make the whole scene alive. for every scene"):
     // the living layer, in the finishing pass (finish.glsl). The picture is laid out in soft patches `cell` picture heights
     // across (finer ones, `fine` of that, under them), and each creeps up to `amount` picture heights along a path of its own,
@@ -338,7 +341,14 @@ const SETTINGS = {
                 // them): the bulge they meant turned out to be the music's push, in every scene.
                 // The plate is never still: the rings run outward `travel` times the music's flow, and the petals
                 // wind into a spiral and back, `swirl_deg` at the plate's edge, `swirl_rate` times the flow.
-                travel: 1.3, swirl_deg: 50, swirl_rate: 4 },
+                travel: 1.3, swirl_deg: 50, swirl_rate: 4,
+                // Dec 29, 2026 (the scene read as soft blobs). cam_lean: the camera leans from straight down by up to this, radians (0: the flat
+                // view, as it was), cam_lean_min at least, there and back every cam_lean_sec seconds; cam_haze: how fast the far plate fades into
+                // haze, cam_haze_light: the haze's brightness. sand_light: grains of sand on the still lines, their brightness (0: none), sand_grains
+                // across one image height, sand_still: how still the plate must be for sand to settle; fine: fine ripples riding on the big ones
+                // (0: none); gloss: a second, tight highlight (0: none).
+                cam_lean: 0.6, cam_lean_min: 0.1, cam_lean_sec: 52, cam_haze: 1.5, cam_haze_light: 0.5,
+                sand_light: 0.55, sand_grains: 230, sand_still: 0.16, fine: 0.16, gloss: 0.35 },
     // settings.json "name" (D11): a name (or a logo) through the crystal. The letters are `size`
     // of the picture's height (smaller if the line is wider than `max_width` of the picture), in
     // `color` and the `font` family at `weight`, `opacity` solid; a logo fits inside `max_width`
@@ -946,7 +956,18 @@ const SETTINGS = {
         // be brightened or dimmed to get there (dark parts by the whole factor, bright parts less). `level_sec`: how slowly that brightness follows the
         // crystal picture's own (which dims in one frame as the crystal breaks on a drop), in seconds.
         // The tile looks without wedges are left alone.
-        level_hold: 1, level: 1.2, level_gain: 3, level_sec: 0.5,
+        level_hold: 1, level: 1.6, level_gain: 3, level_sec: 0.5,
+        // The camera and the glass (Dec 29, 2026; the Grid was the flattest scene left). cam_lean: how far the camera leans from
+        // straight down at most, radians (0: the flat view, as it was), cam_lean_min at least, there and back every cam_lean_sec seconds;
+        // cam_travel: how fast it glides over the tiles in quiet music, picture heights a second, cam_travel_music more in busy music;
+        // cam_haze: how fast far tiles fade into the haze, cam_haze_light: the haze's brightness (in the look's colours).
+        // glass_rim: the bevelled rim's width, in tiles; glass_light: how strongly its sides are lit and shaded (0: flat tiles, as they were);
+        // glass_rich: colour push (1 leaves it); glass_lift: lift of the picture's dark parts (1 leaves it, 0 switches both off).
+        cam_lean: 0.72, cam_lean_min: 0.14, cam_lean_sec: 46, cam_travel: 0.035, cam_travel_music: 0.08, cam_haze: 1.6, cam_haze_light: 0.12,
+        glass_rim: 0.06, glass_light: 0.6, glass_rich: 1.3, glass_lift: 1.25,
+        // tint: where a tile has no crystal in it, it is coloured glass in the look's colours (0: the dim picture, as it was); tint_bands: colour
+        // bands across one tile, from its middle; tint_flow: how fast the colours run outward, against the music's flow; tint_light: the glass's brightness.
+        tint: 0.85, tint_bands: 3.2, tint_flow: 0.25, tint_light: 0.36,
         // music_sections in settings.json: when the music hits hard, a new look is usually a big
         // single mirror; in quiet passages looks stay twice as long.
         hard_mirror_chance: 0.75, quiet_below: 0.35,
@@ -5057,7 +5078,12 @@ class Demo {
                 uCentreX: this.crystalAt === undefined ? 0.5 : this.crystalAt,
             }), textures);
         } else if (name === 'cymatics') {
-            this.scenePasses.cymatics.draw(fb, width, height, Object.assign(shared, this.cymatics.uniforms()), textures);
+            // The camera leans slowly there and back. Kept here, so drawing the same moment twice gives the same picture.
+            const cy = SETTINGS.cymatics, cam = this.cymCam || (this.cymCam = { at: now, phase: 0.3 });
+            cam.phase = (cam.phase + Math.min(Math.max(now - cam.at, 0), 0.1) / Math.max(cy.cam_lean_sec, 1)) % 1; cam.at = now;
+            const lean = cy.cam_lean > 0 ? cy.cam_lean_min + (cy.cam_lean - cy.cam_lean_min) * (0.5 - 0.5 * Math.cos(cam.phase * 2 * Math.PI)) : 0;
+            this.scenePasses.cymatics.draw(fb, width, height, Object.assign(shared, this.cymatics.uniforms(), { uCymCam: [lean, cy.cam_haze, cy.cam_haze_light, 0],
+                uCymSand: [cy.sand_light, cy.sand_grains, cy.sand_still, cy.fine], uCymGloss: cy.gloss }), textures);
         } else if (name === 'prism') {
             const r = SETTINGS.prism, room = SETTINGS.crystal_room, pr = r.room || {};
             // The room (as the Crystal scene's): the Layers land fills the picture, so it keeps the flat scene.
@@ -5121,6 +5147,17 @@ class Demo {
                 uPaint0: this.paint[0], uPaint1: this.paint[1], uPaint2: this.paint[2], uPaint3: this.paint[3], uPaint4: this.paint[4], uPaint5: this.paint[5],
                 uLevel: g.level, uLevelGain: g.level_gain,
             });
+            // The camera over the tiles: it leans slowly there and back, and glides forward (up the picture) over the turning floor,
+            // quicker in busy music. Kept here, so drawing the same moment twice gives the same picture.
+            const cam = this.gridCam || (this.gridCam = { at: now, x: 0, y: 0, phase: 0.25 });
+            const camStep = Math.min(Math.max(now - cam.at, 0), 0.1); cam.at = now;
+            const camSpeed = g.cam_travel + g.cam_travel_music * (this.aliveMusic || 0);
+            cam.x = (cam.x - Math.sin(shared.uTurn) * camSpeed * camStep) % 64; cam.y = (cam.y + Math.cos(shared.uTurn) * camSpeed * camStep) % 64;
+            cam.phase = (cam.phase + camStep / Math.max(g.cam_lean_sec, 1)) % 1;
+            const lean = g.cam_lean > 0 ? g.cam_lean_min + (g.cam_lean - g.cam_lean_min) * (0.5 - 0.5 * Math.cos(cam.phase * 2 * Math.PI)) : 0;
+            const hazeOf = (k) => (this.paint[0][k] * 0.5 + this.paint[3][k] * 0.5) * g.cam_haze_light;
+            Object.assign(shared, { uGridCam: [lean, 0, 0, g.cam_haze], uGridTravel: g.cam_lean > 0 ? [cam.x, cam.y] : [0, 0], uGridHaze: [hazeOf(0), hazeOf(1), hazeOf(2)],
+                uGridGlass: [g.glass_rim, g.glass_light, g.glass_rich, g.glass_lift], uGridTint: [g.tint, g.tint_bands, g.tint_flow, g.tint_light] });
             // A kaleidoscope look is held to a steady brightness (level_hold). Every Grid frame the same
             // picture is drawn first into a very small target, whose blurriest level is its average
             // brightness, and one pixel follows the plain crystal picture's brightness slowly

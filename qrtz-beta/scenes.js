@@ -344,6 +344,11 @@ uniform float uDropTumble;  // Grid: on a drop each tile turns its own way, up t
 uniform float uDropSwirl;   // Mandala: rings of petals turn against each other, this many radians
 uniform float uDropRings;   // Mandala: how many such rings from the middle to the top edge
 uniform float uDropPush;    // both: one ring runs outward and pushes the pattern this far, in picture heights
+uniform vec4 uGridCam;      // Grid, the camera over the tiles: x how far it leans from straight down, radians (0: the flat view); w how fast far tiles fade into the haze
+uniform vec2 uGridTravel;   // Grid: how far the camera has glided over the tiles, in picture heights
+uniform vec3 uGridHaze;     // Grid: the haze far tiles fade into
+uniform vec4 uGridTint;     // Grid, coloured glass where a tile has no crystal in it: x how much (0: the dim picture, as it was); y colour bands across one tile; z how fast the colours run, against the flow; w the glass's brightness
+uniform vec4 uGridGlass;    // Grid, the tiles as blocks of glass: x the bevelled rim's width, in tiles; y how strongly its sides are lit and shaded; z colour push (1 leaves it); w lift of the dark parts (1 leaves it, 0 off)
 uniform sampler2D uMeter;   // Grid: this same picture drawn small just before (rgb), with the plain crystal picture's brightness (a)
 uniform sampler2D uLevelRef; // Grid: the plain crystal picture's brightness, followed slowly (GRID_LEVEL below keeps it)
 uniform float uMeterPass;   // 1 while that small picture is being drawn
@@ -521,7 +526,8 @@ vec3 sharpTexture(vec2 uv) {
 }
 
 vec3 pattern(vec2 p, float aspect, float cells, int shape, float wedges) {
-    vec2 grid = p * cells;
+    // The camera glides over a tiled look; a kaleidoscope look keeps its centre.
+    vec2 grid = (p + (shape == SHAPE_RADIAL ? vec2(0.0) : uGridTravel)) * cells;
     vec2 id = vec2(0.0);
     float edge = 1.0;
     vec2 inTile = grid;
@@ -534,6 +540,7 @@ vec3 pattern(vec2 p, float aspect, float cells, int shape, float wedges) {
     } else if (shape != SHAPE_RADIAL) {
         inTile = squareTile(grid, id, edge);
     }
+    vec2 tileId = id;
     if (wedges > 0.5) {
         float wedge = TWO_PI / wedges;
         float around = abs(mod(atan(inTile.y, inTile.x), wedge) - wedge * 0.5);
@@ -556,12 +563,43 @@ vec3 pattern(vec2 p, float aspect, float cells, int shape, float wedges) {
         vec4 seen = texture(uCrystal, crystal);
         return mix(seen.rgb, mix(smoothMarble(inTile, cells * uFacetView / uRes.y), seen.rgb, seen.a * uPaintShards), uMandala);
     }
-    return sharpTexture(crystal) * (1.0 - uLineDark * uLineShow * (1.0 - smoothstep(0.0, uLineWidth, edge)));
+    vec3 tile = sharpTexture(crystal);
+    // Where a tile has no crystal in it, it is coloured glass in the look's colours (settings grid.tint*): each tile its own colour, in
+    // bands from its middle that run slowly outward with the music's flow. The dim picture behind the crystal still shows in it.
+    if (uGridTint.x > 0.001) {
+        float at = hash2(tileId + 11.0).x * 6.0 + length(inTile) * uGridTint.y - uFlow * uGridTint.z;
+        float k = fract(at / 6.0) * 6.0;
+        int first = int(k);
+        vec3 glass = mix(paintAt(first), paintAt((first + 1) % 6), smoothstep(0.0, 1.0, k - float(first)));
+        float grey = dot(tile, vec3(0.2126, 0.7152, 0.0722));
+        tile = mix(tile, glass * (uGridTint.w + grey * 1.5), uGridTint.x * (1.0 - texture(uCrystal, crystal).a));
+    }
+    tile *= 1.0 - uLineDark * uLineShow * (1.0 - smoothstep(0.0, uLineWidth, edge));
+    // A tile is a block of glass with a bevelled rim (settings grid.glass_*): the side of the rim that faces the light,
+    // up and to the left, is lit, the far side shaded, so the tiles stand up from the picture. Fixed light: nothing here follows the music.
+    if (uGridGlass.y > 0.001) {
+        vec2 slope = vec2(dFdx(edge), dFdy(edge));
+        float steep = length(slope);
+        float facing = steep > 1e-7 ? dot(slope / steep, vec2(0.6, -0.8)) : 0.0;
+        float rim = (1.0 - smoothstep(uLineWidth * 0.5, uLineWidth * 0.5 + uGridGlass.x, edge)) * smoothstep(0.0, uLineWidth * 0.5, edge) * mix(0.4, 1.0, uLineShow);
+        tile = tile * (1.0 + facing * rim * uGridGlass.y) + vec3(0.06) * max(facing, 0.0) * rim * uGridGlass.y;
+    }
+    return tile;
 }
 
 void main() {
     float aspect = uRes.x / uRes.y;
     vec2 p = (vUV - 0.5) * vec2(aspect, 1.0);
+    // Grid, the camera (settings grid.cam_*): it leans from straight down, so the tiles run away from it as a floor, nearer at the
+    // bottom of the picture and smaller toward the top, where they fade into haze. The middle of the picture stays where it was
+    // and at its old size, so a kaleidoscope look keeps its centre. away: how far off this pixel's tile is, 1 in the middle.
+    float away = 1.0;
+    if (uGridCam.x > 0.001) {
+        float cl = cos(uGridCam.x), sl = sin(uGridCam.x);
+        vec3 ray = vec3(p.x, p.y * cl + sl, p.y * sl - cl);
+        away = cl / max(-ray.z, 0.05);
+        p = vec2(ray.x * away, ray.y * away - sl);
+    }
     float c = cos(uTurn), s = sin(uTurn);
     p = vec2(c * p.x - s * p.y, s * p.x + c * p.y);
     // A drop (D45): in the Mandala, rings of petals turn against each other and settle back; in
@@ -575,6 +613,11 @@ void main() {
     if (uLookMix > 0.001) {
         color = mix(color, pattern(p, aspect, uCellsB, int(uShapeB + 0.5), uWedgesB), uLookMix);
     }
+    if (uGridGlass.w > 0.001) {
+        float grey = dot(color, vec3(0.2126, 0.7152, 0.0722));
+        color = pow(max(mix(vec3(grey), color, uGridGlass.z), 0.0), vec3(1.0 / uGridGlass.w));
+    }
+    if (uGridCam.x > 0.001) color = mix(color, uGridHaze, 1.0 - exp(-max(away - 1.0, 0.0) * uGridCam.w));
     color = mix(color, texture(uCrystal, vUV).rgb, uPlain);
     float bright = dot(color, vec3(0.3, 0.6, 0.1));
     color += color * pow(bright, 3.0) * uSparkle * uSparkleGlow;
@@ -5628,6 +5671,9 @@ uniform float uInnerPlate;   // brightness of the flat plate itself
 uniform float uDrop;         // the drop, fading from 1 to 0
 uniform float uDropFlat;     // a drop: how flat the plate lies behind the shock ring (1: quite flat), standing up again as the drop fades
 uniform float uDropRidge;    // and how tall the shock ring itself stands, against the ripples
+uniform vec4 uCymCam;        // the camera over the plate: x how far it leans from straight down, radians (0: the flat view); y how fast the far plate fades into haze; z the haze's brightness
+uniform vec4 uCymSand;       // grains of sand: x their brightness (0: none); y grains across one image height; z how still the plate must be for sand to settle (in ripple heights); w fine ripples riding on the big ones (0: none)
+uniform float uCymGloss;     // a second, tight highlight on the wet-looking surface (0: none)
 uniform vec3 uColor0;        // the palette, darkest to brightest
 uniform vec3 uColor1;
 uniform vec3 uColor2;
@@ -5637,7 +5683,11 @@ uniform vec3 uColor3;
 float around(vec2 p) { return atan(p.y, p.x) + uTurn * uTurnRate + uSwirl * length(p) * sin(uFlow * uSwirlRate); }
 float field(vec2 p, float petals, float rings) {
     float r = length(p);
-    return sin(rings * 3.14159 * r - uFlow * uTravel * 6.2832) * (0.55 + 0.45 * cos(petals * around(p)) * smoothstep(0.05, 0.3, r));
+    float turned = petals * around(p), out_ = smoothstep(0.05, 0.3, r);
+    float big = sin(rings * 3.14159 * r - uFlow * uTravel * 6.2832) * (0.55 + 0.45 * cos(turned) * out_);
+    // Fine ripples ride on the big ones, three to a ring and running the other way, so the still lines between them
+    // are no longer plain circles: sand settles in figures, as on a real plate.
+    return big + uCymSand.w * sin(rings * 9.42478 * r + uFlow * uTravel * 3.7) * cos(2.0 * turned) * out_;
 }
 // How much of the ripples stands at a place: none on the flat middle.
 float standing(vec2 p) { return smoothstep(uInner * 0.6, max(uInner, 1e-4), length(p)); }
@@ -5647,7 +5697,9 @@ float shockFront() { return (1.0 - uDrop) * 1.3; }
 float shocked(vec2 p) { return 1.0 - uDrop * uDropFlat * smoothstep(shockFront() + 0.08, shockFront() - 0.08, length(p)); }
 float height(vec2 p) {
     float ring = uDrop * uDropRidge * exp(-pow((length(p) - shockFront()) / 0.05, 2.0));
-    return standing(p) * (shocked(p) * mix(field(p, uPetalsA, uRingsA), field(p, uPetalsB, uRingsB), uMelt) + ring);
+    // Between two patterns both are worked out; the rest of the time only the one that shows, which halves the work.
+    float both = uMelt < 0.001 ? field(p, uPetalsA, uRingsA) : uMelt > 0.999 ? field(p, uPetalsB, uRingsB) : mix(field(p, uPetalsA, uRingsA), field(p, uPetalsB, uRingsB), uMelt);
+    return standing(p) * (shocked(p) * both + ring);
 }
 // The fine figure on the flat middle: it is zero along rings and along spokes, where the sand lies.
 float figure(vec2 p, float petals, float rings) {
@@ -5661,6 +5713,17 @@ vec3 palette(float x) {
 void main() {
     float aspect = uRes.x / uRes.y;
     vec2 p = (vUV - 0.5) * vec2(aspect, 1.0);
+    // The camera (settings cymatics.cam_*): it leans from straight down, so the plate runs away from it, nearer at the bottom of the
+    // picture and fading into haze toward the top. The middle stays where it was, under the crystal. away: how far off, 1 in the middle.
+    float away = 1.0;
+    vec3 eye = vec3(0.0, 0.0, 1.0);   // from the plate toward the camera
+    if (uCymCam.x > 0.001) {
+        float cl = cos(uCymCam.x), sl = sin(uCymCam.x);
+        vec3 ray = vec3(p.x, p.y * cl + sl, p.y * sl - cl);
+        away = cl / max(-ray.z, 0.05);
+        p = vec2(ray.x * away, ray.y * away - sl);
+        eye = -normalize(ray);
+    }
     // The crystal bends the pattern: it shifts toward the crystal's edge.
     vec2 px = vec2(0.012 / aspect, 0.0), py = vec2(0.0, 0.012);
     vec2 edge = vec2(texture(uCrystal, vUV + px).a - texture(uCrystal, vUV - px).a, texture(uCrystal, vUV + py).a - texture(uCrystal, vUV - py).a);
@@ -5672,10 +5735,20 @@ void main() {
     vec3 n = normalize(vec3(-slope * uHeight * uRelief * 0.05, 1.0));
     vec3 light = normalize(vec3(-0.5, 0.6, 0.7));
     float lit = 0.35 + 0.65 * clamp(dot(n, light), 0.0, 1.0);
-    float shine = pow(max(reflect(-light, n).z, 0.0), 24.0) * 0.22;
+    vec3 back = reflect(-light, n);
+    float shine = pow(max(dot(back, eye), 0.0), 24.0) * 0.22 + pow(max(dot(back, eye), 0.0), 140.0) * uCymGloss;
     float stands = standing(p);
     float sand = uSand * (1.0 - smoothstep(0.0, 0.07, abs(h))) * smoothstep(0.5, 1.0, stands);
     vec3 color = palette(h * 0.5 + 0.5) * lit + shine + uColor3 * sand * 0.5;
+    // Grains of sand (settings cymatics.sand_*): each lies at a fixed place on the plate and shows where the plate is still, thick
+    // along the still lines and thinning out to either side, so the figure is drawn in sharp grains and travels with the sound.
+    if (uCymSand.x > 0.001) {
+        vec2 at = p * uCymSand.y, cellAt = floor(at);
+        float dice = fract(sin(dot(cellAt, vec2(127.1, 311.7))) * 43758.5453), size = fract(dice * 57.3);
+        float still = 1.0 - smoothstep(0.0, uCymSand.z, abs(h));
+        float grainHere = step(1.0 - still * still * 0.9, dice) * (1.0 - smoothstep(0.12 + 0.14 * size, 0.2 + 0.14 * size, length(at - cellAt - 0.5 - (vec2(fract(dice * 113.7), fract(dice * 271.3)) - 0.5) * 0.6)));
+        color += (uColor3 * 0.7 + 0.3) * grainHere * uCymSand.x * (0.5 + 0.5 * size) * smoothstep(0.5, 1.0, stands) * (1.0 - crystal.a) / away;
+    }
     // The flat middle: a darker plate, with sand along the fine figure's still lines (each line
     // a few pixels wide on a 1080-line picture, whatever the pattern, with a faint dusting either
     // side and a fixed grain, so it reads as sand and not as drawn lines). None under the crystal.
@@ -5686,6 +5759,7 @@ void main() {
     float lines = ((1.0 - smoothstep(1.0, 3.5, off)) * grain + 0.3 * (1.0 - smoothstep(2.0, 14.0, off))) * (1.0 - crystal.a);
     vec3 plate = palette(0.3) * uInnerPlate + uColor3 * lines * uInnerSand;
     color = mix(plate, color, stands) * uBrightness;
+    if (uCymCam.x > 0.001) color = mix(color, palette(0.2) * uCymCam.z, 1.0 - exp(-max(away - 1.0, 0.0) * uCymCam.y));
     fragColor = vec4(mix(color, texture(uLens, vUV).rgb, crystal.a * uCrystalShow), 1.0);
 }`;
 // crystal_topo.glsl: the Layers crystal, land cut into stacked contour slabs of glass that move one by

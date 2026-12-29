@@ -377,6 +377,11 @@
   .log time { margin-right: 8px; }
   .log ol { flex: 1; }
   .log .link-btn { flex: none; }
+  .share-panel { width: min(720px, calc(100vw - 32px)); }
+  .share-body { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 6px 12px; align-items: center; padding-top: 14px; }
+  .share-body label { grid-column: 1 / -1; font: 500 12px/1.3 var(--sans); margin-top: 8px; }
+  .share-body input { min-width: 0; min-height: 36px; padding: 0 10px; border-radius: 8px; border: 1px solid var(--card-border); background: rgba(127, 127, 127, 0.08); color: inherit; font-size: 12px; }
+  .share-body p { grid-column: 1 / -1; margin: 6px 0 0; min-height: 1.3em; }
   .log-all { list-style: none; margin: 0; padding: 0; max-height: calc(100vh - 140px); overflow-y: auto; font: 12px/1.7 var(--mono); color: var(--text-2); }
   .log-all time { color: var(--muted); margin-right: 10px; }
   /* The title bar's Level meter and the warning chip; the Inputs card's flags and live crystal. */
@@ -982,6 +987,7 @@
       <h2>LOG</h2>
       <ol id="log" aria-live="polite"></ol>
       <button class="link-btn" id="log_all" title="Every message this session">All</button>
+      <button class="link-btn" id="share_look" title="Send a friend this look: a link that opens QRTZ with the same scene, crystal, colours and sliders">Share look</button>
       <span class="fps mono" id="fps"></span>
     </section>
   </footer>
@@ -994,6 +1000,24 @@
     <button class="btn" id="log_close">Close <kbd>Esc</kbd></button>
   </div>
   <ol class="log-all" id="log_list"></ol>
+</dialog>
+
+<!-- Share a look: a link that opens QRTZ with the same scene, crystal, colours, held shader and sliders. Names and numbers only: never a picture, a texture or the music. -->
+<dialog class="keys-panel share-panel" id="share_panel" aria-labelledby="share_title">
+  <div class="keys-head">
+    <h2 id="share_title">Share this look</h2>
+    <span class="note">The scene, crystal, colours, shader and sliders. Never your pictures or your music</span>
+    <button class="btn" id="share_close">Close <kbd>Esc</kbd></button>
+  </div>
+  <div class="share-body">
+    <label for="share_link">Send this link to a friend. It opens QRTZ looking like this</label>
+    <input class="mono" id="share_link" readonly>
+    <button class="btn" id="share_copy">Copy the link</button>
+    <label for="share_paste">Got a link from a friend? Paste it here</label>
+    <input class="mono" id="share_paste" placeholder="a QRTZ link" autocomplete="off" spellcheck="false">
+    <button class="btn" id="share_use">Use it</button>
+    <p class="note" id="share_said" aria-live="polite"></p>
+  </div>
 </dialog>
 
 </div>
@@ -1109,6 +1133,7 @@
     <section class="keys-group"><h3>Installation</h3><p>For a piece with no operator. With <b>Installation</b> on, a visitor's hand always pushes the picture; after 20 seconds with nobody moving, the push drifts across the picture on its own, and the first movement gives it back to the visitor.</p></section>
     <section class="keys-group"><h3>Night show</h3><p>For a night with no operator. With <b>Night show</b> on, the clock picks the colours, the scenes, how often pictures and the crystal change, and the Intensity: calm early, more at peak hours, slow near closing. A minute without sound brings a quiet idle look, and sound brings the night back. A click by hand stays until the show's next change. Open several tracks at once and they play in turn. In the app, <b>QRTZ &gt; Start QRTZ when the computer starts</b> opens it with the computer, and starting it with <b>npm run show</b> brings it back if it crashes.</p></section>
     <section class="keys-group"><h3>Save clip</h3><p><b>Save clip</b> (X) in the bottom bar saves the last 30 seconds of Program with its sound as an MP4, for sharing: QRTZ keeps them all the time, so press it just after something good. The two small buttons beside it pick the shape: <b>landscape</b> 16:9 (1920 × 1080) or <b>vertical</b> 9:16 (1080 × 1920, framed on the crystal, for Instagram and TikTok). Picking the other shape starts the 30 seconds again. In the app the clip goes into the <code>clips</code> folder in the project folder (QRTZ menu, <b>Open the Clips folder</b>); on the website it downloads. Only Program is saved, never the panel.</p></section>
+    <section class="keys-group"><h3>Share look</h3><p><b>Share look</b> in the bottom bar makes a link to the look on Program: the scene, the crystal, the colours, the shader held in the Shaders scene and the sliders. Send it to a friend and it opens QRTZ looking the same; a friend's link goes into the box under it, and <b>Use it</b> brings it in the way a click would (staged for Preview, or live). A link holds names and numbers only: never your pictures, textures or music.</p></section>
   </div>
 
   <div class="help-topic" data-topic="phone" hidden>
@@ -1674,6 +1699,7 @@
     palettes.appendChild(b);
   }
   const pictureButton = palettes.querySelector('[data-palette=picture]');
+  let showOwnColours = () => {};   // shows the four Custom colours after something else changed them (a look from a link)
   // Build your own: a colour well for each of the four colours, and Random. A change shows at once wherever the
   // Custom palette is already showing; otherwise it picks Custom the way a click on its button would (staged, or live).
   {
@@ -1684,6 +1710,7 @@
       customButton.querySelector('.strip').replaceWith(strip(own));
       try { localStorage.setItem('qrtz.custom_palette', JSON.stringify(own)); } catch (e) { /* not remembered */ }
     };
+    showOwnColours = () => { showOwn(); if (demo.paletteName === 'custom') demo.setPalette('custom'); try { if (preview && preview.paletteName === 'custom') preview.setPalette('custom'); } catch (err) { /* Preview isn't made yet */ } };
     const useOwn = (e) => {
       showOwn();
       if (demo.paletteName === 'custom') demo.setPalette('custom');
@@ -2384,6 +2411,78 @@
     stagedImage = null; stagedSkinImage = null; takeAt = null;
     if (had && !quiet) log('stage cleared');
   }
+  // Share a look (Dec 29, 2026; the owner: "shareable and collaborative between me and my dj friends"). The look on Program as a
+  // short code at the end of a link: the scene, the crystal, the colours (and the four of a Custom palette), the shader held in
+  // the Shaders scene and the sliders that are off x1. Names and numbers only: never a picture, a texture or the music.
+  // Opening one is reading data: every name is checked against the names this page knows, every number is clamped, and
+  // anything else is dropped. Nothing in it is ever run.
+  const lookCode = () => {
+    const q = new URLSearchParams({ look: '1', s: demo.scene, x: demo.motion.shapeName });
+    if (Object.hasOwn(paletteNames, demo.paletteName) && demo.paletteName !== 'picture' && demo.paletteName !== 'look') q.set('p', demo.paletteName);
+    if (demo.paletteName === 'custom') q.set('c', SETTINGS.palettes.custom.map((h) => h.slice(1)).join('-'));
+    if (demo.scene === 'deck' && demo.deck.pinned !== null && demo.deck.pinned !== undefined) q.set('f', demo.deck.pinned < 0 ? 'none' : demo.deck.names[demo.deck.pinned]);
+    const moved = Object.keys(sliders).filter((n) => Math.abs((demo.controls[n] ?? 1) - 1) >= 0.005).map((n) => n + '-' + (+demo.controls[n]).toFixed(2));
+    if (moved.length) q.set('k', moved.join('_'));
+    return q.toString();
+  };
+  // On the website the link is the page's own address; in the app, which has none, the address in settings.json "look_link".
+  const lookLink = () => (/^https?:$/.test(location.protocol) ? location.origin + location.pathname : SETTINGS.look_link.address) + '#' + lookCode();
+  // Reads a link, or the part after its #: the steps it holds, in the order to take them, or null when it is not a look.
+  const readLook = (text) => {
+    const code = String(text || '').trim().slice(0, 600), at = code.indexOf('#');
+    const q = new URLSearchParams(at >= 0 ? code.slice(at + 1) : code);
+    if (!q.has('look')) return null;
+    const steps = [], shapes = [...document.querySelectorAll('#shapes [data-shape]')].map((b) => b.dataset.shape);
+    const own = (q.get('c') || '').split('-').map((h) => '#' + h.toLowerCase());
+    if (q.get('p') === 'custom' && own.length === 4 && own.every(hexOk)) steps.push(['own', own]);
+    if (Object.hasOwn(paletteNames, q.get('p')) && q.get('p') !== 'picture' && q.get('p') !== 'look') steps.push(['palette', q.get('p')]);
+    if (shapes.includes(q.get('x'))) steps.push(['shape', q.get('x')]);
+    if (Object.hasOwn(sceneNames, q.get('s'))) steps.push(['scene', q.get('s')]);
+    if (q.get('s') === 'deck' && (q.get('f') === 'none' || demo.deck.names.includes(q.get('f')))) steps.push(['shader', q.get('f')]);
+    for (const part of (q.get('k') || '').split('_')) {
+      const cut = part.lastIndexOf('-'), name = part.slice(0, Math.max(cut, 0)), value = cut < 0 ? '' : part.slice(cut + 1);
+      if (Object.hasOwn(sliders, name) && value !== '' && isFinite(+value)) steps.push(['control', { name, value: Math.min(Math.max(+value, 0), SETTINGS.operator.control_max) }]);
+    }
+    return steps;
+  };
+  const lookWords = (steps) => steps.filter(([kind]) => kind !== 'own' && kind !== 'control').map(([kind, value]) => kind === 'shader' ? (shaderNames[value] || 'no shader') : words[kind](value))
+    .concat(steps.some(([kind]) => kind === 'control') ? ['sliders'] : []).join(' · ') || 'the Custom colours';
+  // Brings a look in: straight to Program (a link that was opened, or clicks on Program), or staged for Preview as clicks are.
+  const useLook = (steps, now) => {
+    if (!now) clearStage(true);
+    for (const [kind, value] of steps) {
+      if (kind === 'own') { value.forEach((hex, i) => { SETTINGS.palettes.custom[i] = hex; }); showOwnColours(); }
+      else if (now) applyNow(kind, value, { quiet: true });
+      else act(kind, value, { quiet: true });
+    }
+  };
+  {
+    const panel = $('share_panel'), said = (text) => { $('share_said').textContent = text; };
+    $('share_look').onclick = () => { $('share_link').value = lookLink(); $('share_paste').value = ''; said(''); panel.showModal(); $('share_link').select(); };
+    $('share_close').onclick = () => panel.close();
+    panel.addEventListener('click', (e) => { if (e.target === panel) panel.close(); });
+    $('share_copy').onclick = async () => {
+      try { await navigator.clipboard.writeText($('share_link').value); said('Copied. Paste it into a message to your friend.'); }
+      catch (err) { $('share_link').select(); said('Select the link and copy it with Ctrl+C (Cmd+C on a Mac).'); }
+    };
+    const use = (e) => {
+      const steps = readLook($('share_paste').value);
+      if (!steps || !steps.length) { said('That is not a QRTZ look. Paste the whole link your friend sent.'); return; }
+      const now = !stagingClicks(e);
+      useLook(steps, now);
+      said((now ? 'On Program: ' : 'Staged (TAKE brings it in): ') + lookWords(steps));
+      log((now ? 'look from a friend: ' : 'staged a look from a friend: ') + lookWords(steps));
+    };
+    $('share_use').onclick = use;
+    $('share_paste').addEventListener('keydown', (e) => { if (e.key === 'Enter') use(e); });
+    // A link that was opened: its look goes straight to Program once the picture is running.
+    const fromLink = () => {
+      const steps = readLook(location.hash);
+      if (steps && steps.length) { useLook(steps, true); log('look from a link: ' + lookWords(steps)); }
+    };
+    if (location.hash.length > 1) { const wait = setInterval(() => { if (demo.fps > 0) { clearInterval(wait); fromLink(); } }, 200); }
+    window.addEventListener('hashchange', fromLink);
+  }
   function take() {
     if (!anyStaged() || takeAt !== null) return;
     const bar = demo.clock.values ? demo.clock.values.bar : null;
@@ -2685,7 +2784,7 @@
     if (e.target && e.target.matches && e.target.matches('input[type=text], textarea')) return;
     // With the Keys panel open, keys only close it (Esc, or ? again), so nothing changes behind it.
     if (keysPanel.open) { if (e.key === '?') { e.preventDefault(); keysPanel.close(); } return; }
-    if ($('log_panel').open) return;
+    if ($('log_panel').open || $('share_panel').open) return;
     const key = e.key.length === 1 ? e.key.toLowerCase() : e.key;
     const action = actions[key];
     if (!action) return;
