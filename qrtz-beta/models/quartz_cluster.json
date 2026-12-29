@@ -1,0 +1,8 @@
+{
+ "name": "Quartz cluster",
+ "grid": 120,
+ "span": 1.1,
+ "width": 1320,
+ "height": 1320,
+ "source": "sculpted by scripts/model_sculpt.py (QRTZ, no outside model)"
+}
