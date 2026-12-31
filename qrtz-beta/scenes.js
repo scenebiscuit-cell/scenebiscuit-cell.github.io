@@ -3128,6 +3128,7 @@ uniform vec4 uDealA, uDealB, uDealC;       // this world, the next and the one a
 uniform vec4 uSkyA, uSkyB;        // this world's sky and the next one's: how big its galaxy is, how far to the side, how far up, how misty the land
 uniform sampler2D uPlanets;      // four planets, two by two (tools/blender/door_planets.py). R: the light on them, as a square root; G: dark to pale; B: how solid
 uniform float uDoorStain;        // which of eight finishes the door in view has
+uniform float uLooks;           // how many looks a pixel on the door's edge gets, 1 to 4 (two: corner to corner)
 uniform sampler2D uFrontIn;      // what stands on this side of the door (scene_door_front.glsl): its colour, already weighed, and how much it hides
 uniform float uRidePhase;       // where on its line this world's ride begins: each has its own swoops
 uniform float uPalette;         // how much of the DJ's palette is in the colours
@@ -3162,9 +3163,15 @@ const float GALAXY_UP = 0.172;  // how high the galaxy's middle stands, as a slo
 // it throws; how far the door has formed out of it; how far off the nearest solid thing is.
 vec3 starIn = vec3(0.0), starTint = vec3(1.0);
 // The crystal by itself: the shared picture of it has the photo, dimmed, behind it, which comes off here.
+// (Dec 31, 2026) Both lookups name their level (textureLod, level 0: the picture as it was drawn behind the crystal, so it
+// comes off exactly). Written as texture(), which works its level out from the neighbouring pixels, they made the Windows
+// graphics driver run both sides of every "if" around them: every pixel of the picture paid for the door, its sixteen looks
+// at the crystal and the ground, whether it showed them or not. Measured on a laptop chip at 1920 x 1080: this shader took
+// 68 ms a frame before the door and 51 ms in the passage; with this and doorNear() below, 41 and 27. Never use texture(),
+// dFdx(), dFdy() or fwidth() in this file.
 vec4 crystalOnly(vec2 uv) {
-    vec4 c = texture(uCrystal, uv);
-    return vec4(max(c.rgb - texture(uPicture, uv).rgb * uPhotoDim * (1.0 - c.a), 0.0) * smoothstep(0.0, 0.25, c.a), c.a);
+    vec4 c = textureLod(uCrystal, uv, 0.0);
+    return vec4(max(c.rgb - textureLod(uPicture, uv, 0.0).rgb * uPhotoDim * (1.0 - c.a), 0.0) * smoothstep(0.0, 0.25, c.a), c.a);
 }
 
 float starPower = 0.0, stands = 1.0, solidAt = 1e9, inGem = 0.0;   // inGem: how much of the star is inside the crystal in the door
@@ -3205,11 +3212,22 @@ float boxAt(vec3 ro, vec3 rd, vec3 a, vec3 b, out vec3 n) {
     return near > far || near < 0.0 ? -1.0 : near;
 }
 
+// (Dec 31, 2026) Can the ray meet the door at all? A box round everything doorHit knows: the frame with its feet and its
+// moulding, the leaf wherever it swings (0.932 long from its hinge at x -0.466, so never beyond x -1.40 or z +-0.94), the knob
+// on it, and the doorway itself, with a centimetre to spare. Most of the picture is nowhere near the door, and doorHit is
+// asked up to six times for every pixel (four of them to find the door's edges), so it asks this first.
+bool doorNear(vec3 ro, vec3 rd) {
+    vec3 inv = 1.0 / (rd + vec3(1e-6)), a = (vec3(-1.41, -0.01, -0.95) - ro) * inv, b = (vec3(0.725, 2.37, 0.95) - ro) * inv, lo = min(a, b), hi = max(a, b);
+    float far = min(min(hi.x, hi.y), hi.z);
+    return max(max(lo.x, lo.y), lo.z) <= far && far >= 0.0;
+}
+
 // The door in its frame. Returns what the ray meets: 0 nothing, 1 frame, 2 leaf, 3 knob, 4 the open doorway.
 // p: where (for the leaf, on the leaf itself); n: the way that side faces, in the world.
 int doorHit(vec3 ro, vec3 rd, float swing, out float t, out vec3 p, out vec3 n) {
     int what = 0; t = 1e9; p = vec3(0.0); n = vec3(0.0, 0.0, -1.0);
     vec3 m;
+    if (!doorNear(ro, rd)) return 0;
     for (int i = 0; i < 7; i++) {
         // The two posts, their feet, the beam, the moulding along its top and the diamond's block in its middle.
         float sd = i == 0 || i == 2 ? -1.0 : 1.0;
@@ -3686,17 +3704,17 @@ void main() {
         }
     }
     vec2 aim = q + vec2(0.0, shift);
-    int looks = edge ? 4 : 1;
+    int looks = edge ? clamp(int(uLooks + 0.5), 1, 4) : 1;
     c = vec3(0.0); float frontA = 0.0;
     for (int i = 0; i < 4; i++) {
         if (i >= looks) break;
-        vec2 o = edge ? (vec2(float(i & 1), float(i >> 1)) - 0.5) * 0.5 / uRes.y : vec2(0.0);
+        vec2 o = edge ? (vec2(float(i & 1), float((i >> 1) ^ (i & 1))) - 0.5) * 0.5 / uRes.y : vec2(0.0);
         c += min(lookAlong(ro, turned * normalize(vec3(aim + o, lens)), id, picture, place), vec3(edge ? 1.3 : 8.0)) / float(looks);
     }
     if (edge) place = 1.0;
     // Rocks and clouds on this side of the door: before it, or seen out of the passage's far end.
     {
-        vec4 near = texelFetch(uFrontIn, ivec2(gl_FragCoord.xy), 0);
+        vec4 near = textureLod(uFrontIn, gl_FragCoord.xy / uRes, 0.0);      // (on the light setting this picture is smaller than the screen's)
         float k = z < 0.0 ? 1.0 : texelFetch(uRideIn, ivec2(gl_FragCoord.xy), 0).a < 0.0 ? smoothstep(0.35, 0.80, z / uLong) : 0.0;
         c = c * (1.0 - near.a * k) + near.rgb * k; frontA = near.a * k;
     }
@@ -5034,6 +5052,9 @@ uniform float uLift;       // how far black is lifted
 uniform float uEdge;       // how much darker the corners are, 0 to 1
 uniform float uEdgeFrom;   // where the darkening starts, 0 (the middle) to 1 (the corner)
 uniform float uGrain;      // how strong the grain is
+uniform vec4 uStyle;       // the stylised filters, each 0 (off) to 1: x poster, y dots, z lines, w two colours
+uniform vec3 uDuoA;        // two colours: the palette's colour for the darks
+uniform vec3 uDuoB;        // and the one for the brights
 uniform float uSmooth;     // edge smoothing: how much of the staircase along hard edges is taken out, 0 (off) to 1
 uniform sampler2D sName;   // the name or logo to lay over the picture, on a clear background (alpha marks the letters)
 uniform vec4 uName;        // x how much of it shows (0: none), y how much the bass grows it, z how far its colours part at the letters' edges (picture heights), w how dark the shade round it is
@@ -5042,6 +5063,7 @@ uniform float uAliveAt;    // its clock, in steps
 uniform vec2 uAliveCell;   // the size of the patches that creep on their own, in picture heights, and of the finer ones under them
 uniform vec4 uAliveCalm;   // where the crystal stands (x, y, 0 to 1), how much calmer the picture is there, and how far round it (picture heights)
 uniform vec4 uPulseGo;     // the bass swell on its way out from the crystal: at the crystal, and three places further out, each a moment later and softer
+uniform float uWarp;        // the Warp slider above x1: how far a wide, slow bend carries the picture (picture heights; 0: none)
 uniform vec2 uBeat;        // the beat: how far each patch kicks its own way on the beat now, and how far it leans to its side (one side a beat, the other the next), both picture heights
 uniform vec4 uPulse;       // the pulse: how far the bass swells the picture out from the crystal now, how high the slow roll is (both picture heights), the roll's clock in turns, its length (picture heights)
 uniform vec4 uDrop;        // a drop's energy: x how far its shock ring has run from the crystal (picture heights), y how far the ring pushes the picture now (picture heights), z how much of the heart of light shows where the crystal was (0 to 1), w how far the whole picture is pushed in toward the crystal (0.03: 3 in a hundred)
@@ -5116,10 +5138,12 @@ vec3 edgeFix(vec2 uv) {
 void main() {
     float aspect = uRes.x / uRes.y;
     vec2 at = vUV;
-    if (uAlive > 0.0 || uPulseGo.x + uPulseGo.w + uPulse.y > 0.0 || abs(uBeat.x) + abs(uBeat.y) > 0.0) {
+    if (uWarp > 0.0 || uAlive > 0.0 || uPulseGo.x + uPulseGo.w + uPulse.y > 0.0 || abs(uBeat.x) + abs(uBeat.y) > 0.0) {
         vec2 p = vUV * vec2(aspect, 1.0), d = (crawl(p, uAliveCell.x, uAliveAt) + 0.5 * crawl(p + 7.3, uAliveCell.y, uAliveAt * 1.25)) * uAlive;
         // The beat: every patch kicks its own way and comes back, and leans to its own side, one side a beat.
         d += kick(p + 3.1, uAliveCell.x * 1.3, 0.0) * uBeat.x + kick(p + 3.1, uAliveCell.x * 1.3, 0.25) * uBeat.y;
+        // (Dec 31, 2026) The Warp slider turned up: patches over half the picture's height wide drift slowly, so shapes bend and stay whole.
+        if (uWarp > 0.0) d += crawl(p + 1.9, 0.6, uAliveAt * 0.5) * uWarp;
         vec2 off = p - uAliveCalm.xy * vec2(aspect, 1.0);
         // The pulse, a live energy out of the crystal: the bass swells the whole picture outward from it (most
         // a little way out, easing off toward the edges), and a long slow roll leaves it and travels out through the
@@ -5196,6 +5220,25 @@ void main() {
             }
         }
         c = 1.0 - (1.0 - clamp(c, 0.0, 1.0)) * (1.0 - min(light, vec3(1.0)));
+    }
+    // (Dec 31, 2026, the owner: the filters are "underwhelming") Four filters that change what the picture is made of, not only
+    // its grade. Each is a pattern that stands still on the screen, so none of them adds a change of brightness in time.
+    if (uStyle.x + uStyle.y + uStyle.z + uStyle.w > 0.0) {
+        c = clamp(c, 0.0, 1.0);
+        float light = dot(c, LUMA);
+        // Two colours: the darks take one colour of the palette, the brights the other, and only the very brightest go to white.
+        vec3 two = mix(uDuoA * 0.22, uDuoB, smoothstep(0.0, 0.8, light));
+        c = mix(c, mix(two, vec3(1.0), 0.6 * smoothstep(0.8, 1.0, light)), uStyle.w);
+        // Poster: each colour falls into five flat steps; the edge between two steps is a little soft, so it does not crawl.
+        vec3 steps = c * 5.0;
+        c = mix(c, (floor(steps) + smoothstep(0.35, 0.65, fract(steps))) / 5.0, uStyle.x);
+        // Dots: the picture printed in dots on a slanted grid, 135 to the picture's height. A dot is as big as its place is
+        // bright and has the place's colour at one strength, so the picture is as bright as before, seen from a step back.
+        vec2 cell = mat2(0.7071, -0.7071, 0.7071, 0.7071) * gl_FragCoord.xy * (135.0 / uRes.y);
+        float size = 0.7 * sqrt(dot(c, LUMA)), ink = 1.0 - smoothstep(size - 0.07, size + 0.07, length(fract(cell) - 0.5));
+        c = mix(c, min(c / max(dot(c, LUMA), 0.04), vec3(3.0)) * 0.65 * ink, uStyle.y);
+        // Lines: the dark rows of an old screen, 270 to the picture's height.
+        c *= 1.0 - uStyle.z * 0.5 * (0.5 + 0.5 * cos(6.2832 * gl_FragCoord.y * (270.0 / uRes.y)));
     }
     c = c * (1.0 - uLift) + uLift * vec3(0.85, 0.95, 1.2);
     c *= 1.0 - uEdge * smoothstep(uEdgeFrom, 1.0, far);
@@ -10662,7 +10705,8 @@ const CIRCUIT_VERTEX = `#version 300 es
 // lets change it to follow the wire as it grows into a complex circuit network"). One lead wire, a bus of three traces,
 // grows over a board a segment on every beat, turning by eighths of a turn; the camera rides with its tip, where the
 // crystal is. As the tip passes a joint a branch sets out sideways from it, and four side wires from the branch; every
-// joint of a branch gets a solder pad, a branch ends in a chip and a side wire in a lamp. Signals run out along the
+// joint of a branch gets a solder pad, a branch ends in a chip and a side wire in a lamp (and, from Dec 31, 2026, a joint
+// can send a second branch out on its other side: uNet). Signals run out along the
 // traces, a kick lifts the wires in a wave that travels out from the tip, and the oldest part of the network fades away
 // behind. All points of light, drawn as the Garden's are (garden_point.glsl), over fibre_back.glsl. The engine lays the
 // lead wire's path (demo.js, circuitGrow) and hands its joints over; the branches' paths are worked out here.
@@ -10687,6 +10731,7 @@ uniform vec3 uFwd;
 uniform float uLensC;        // its lens: larger is closer
 uniform vec4 uFlex;          // the kick on its way out along the wires: at the tip, and three steps further out
 uniform vec4 uMove;          // x how high a kick lifts a wire, in cells; y how far the signals have run; z how bright a signal is; w how far apart the lead wire's three traces lie, in cells
+uniform vec4 uNet;           // the network (Dec 31, 2026): x how many of the lead wire's joints send out a branch, 0 to 1; y how fast a branch grows, in segments for each joint the lead wire grows; z the share of a joint's points that make a second branch on its other side (0: none); w the light of the board's dots
 uniform vec4 uGlow;          // the light of x the lead wire, y branches and side wires, z pads and chips, w lamps and the board's dots
 uniform vec3 uFocus;         // x the distance in focus, y how fast a point goes out of focus, z how much of its light a point out of focus keeps
 uniform float uBokeh;
@@ -10777,18 +10822,21 @@ void main() {
         float m = id - slotsPoints, across = 61.0;
         vec2 cell = floor(uHeadAt) + vec2(mod(m, across) - 30.0, floor(m / across) - 24.0);
         float far = length(cell - uHeadAt) / 24.0;
-        place(vec3(cell.x, 0.0, cell.y), 0.6, wheel(uColorTurn + 0.5) * uGlow.w * 0.35 * (1.0 - smoothstep(0.55, 1.0, far)));
+        place(vec3(cell.x, 0.0, cell.y), 0.6, wheel(uColorTurn + 0.5) * uGlow.w * uNet.w * (1.0 - smoothstep(0.55, 1.0, far)));
         return;
     }
     // A branch: the one that sets out from joint j of the lead wire. Each slot takes the newest joint that falls to it.
     float slot = floor(id / uSlotPoints), f = (id - slot * uSlotPoints) / uSlotPoints;
     float newest = floor(uHead), j = newest - mod(newest - slot, slots);
     float age = uHead - j, seed = mod(j, 4096.0) * 211.0 + 3.0;
-    if (j < uFirst || h1(seed) > 0.8) { place(vec3(0.0), 1.0, vec3(0.0)); return; }
+    float sideWay = h1(seed + 1.0) < 0.5 ? 1.0 : -1.0;
+    // A second branch on the joint's other side takes uNet.z of its points: a path, a chip and lamps of its own.
+    if (h1(id * 5.0 + 11.0) < uNet.z) { seed += 97.0; sideWay = -sideWay; }
+    if (j < uFirst || h1(seed) > uNet.x) { place(vec3(0.0), 1.0, vec3(0.0)); return; }
     vec3 at0 = jointAt(j);
     vec2 p0 = at0.xy;
-    float sideWay = h1(seed + 1.0) < 0.5 ? 1.0 : -1.0, hue = h1(seed + 5.0) + uColorTurn;
-    float head = at0.z + sideWay * 2.0, reach = age * 0.8, grown = clamp(reach, 0.0, BRANCH), old = 1.0 - smoothstep(uWindow - 8.0, uWindow - 1.0, age), headNow;
+    float hue = h1(seed + 5.0) + uColorTurn;
+    float head = at0.z + sideWay * 2.0, reach = age * uNet.y, grown = clamp(reach, 0.0, BRANCH), old = 1.0 - smoothstep(uWindow - 8.0, uWindow - 1.0, age), headNow;
     vec3 p, light; float size = 0.8;
     if (f < 0.38) {
         // The branch's own trace (f under 0.3) and the solder pads on its joints.

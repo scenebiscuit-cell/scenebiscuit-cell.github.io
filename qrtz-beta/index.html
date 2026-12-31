@@ -1387,9 +1387,10 @@
   // The graphics chip dropped the picture (demo.js lostContext): say so; the page starts again by itself.
   demo.onLost = (again) => log(again ? 'The graphics chip dropped the picture. Starting again in ' + SETTINGS.lite.lost_wait_sec + ' s, with this scene at the lightest setting.' : 'The graphics chip dropped the picture again and again, so QRTZ has stopped starting over. Close other programs that use the graphics chip, then start QRTZ again.');
   demo.onLight = (c) => {
-    const fps = Math.round(c.fps) + ' fps', to = c.step > 0 ? lightShare(c.step) + ' of its size' : 'its full size';
-    if (c.why === 'slow') log('light: Program ran at ' + fps + ' at ' + c.size[0] + ' × ' + c.size[1] + ', so the picture is now drawn at ' + to + ' and scaled up');
-    else if (c.why === 'try') log('light: ' + fps + ' for ' + SETTINGS.lite.fast_sec + ' s, so the picture tries ' + to + ' again');
+    const fps = Math.round(c.fps) + ' fps', to = c.step === 0 ? 'its full size and detail' : SETTINGS.lite.steps[c.step] >= 1 ? 'its full size with less fine detail' : lightShare(c.step) + ' of its size';
+    if (c.why === 'slow') log('light: Program ran at ' + fps + ' at ' + c.size[0] + ' × ' + c.size[1] + ', so the picture is now drawn at ' + to);
+    else if (c.why === 'busy') log('light: ' + fps + ' while scenes are still being built or fading, so for now the picture is drawn at ' + to);
+    else if (c.why === 'try') log('light: ' + fps + ', so there is room and the picture tries ' + to + ' again');
     else if (c.why === 'try-failed') log('light: that was too much (' + fps + '), so the picture is back at ' + to + ' for this scene');
     else if (c.why === 'no-gain') log('light: a smaller picture made it no faster (' + fps + '), so it is back at ' + to + '. The screen\'s own rate or the processor is the limit here, not the picture\'s size.');
   };
@@ -1445,9 +1446,11 @@
   // A bigger size is also tried when Program has run at lite.fast_fps or more for slow_sec at the size it has
   // (that is how it gets from the view's size to render_height after the start). Never with the light
   // setting on. A try that ends under half of slow_fps was hopeless: no more tries until QRTZ starts again.
-  let slowFor = 0, failedTries = 0, tryingFor = 0, lastShape = null, lastFrames = 0, roomFor = 0;
+  // (Dec 31, 2026) A try also ends, for good, once it has cost more than try_keep allows of the frame rate the show had before it, after
+  // try_sec: on a slow chip Organic went from 60 to 19 frames a second for ten seconds, for a clip nobody had asked for.
+  let slowFor = 0, failedTries = 0, tryingFor = 0, lastShape = null, lastFrames = 0, roomFor = 0, fpsBefore = 0, lightFor = 0;
   const tryBigger = (why) => {
-    renderStep--;
+    renderStep--; fpsBefore = demo.fps;
     demo.clipFloor = clipFloor();
     slowFor = 0; tryingFor = 2 * CL.slow_sec;
     log('clips: ' + why + ', so Program tries ' + renderSteps[renderStep] + ' tall for clips');
@@ -1458,7 +1461,17 @@
     lastFrames = clips.frames;
     const shape = demo.motion.shapeName;
     const seen = document.visibilityState === 'visible';
-    const canTry = renderStep > 0 && failedTries < CL.slow_tries && !demo.recording && demo.lightStep === 0 && seen;
+    // A computer that can't keep up gets a lighter clip memory first, before the light setting takes anything from the picture.
+    // Not judged while shaders are being built or scenes fade (lite.busy), nor by a try at a bigger picture. It stays until QRTZ starts again.
+    if (!clips.light && CL.light_size < 1) {
+      lightFor = seen && !demo.recording && !demo.lite.busy && !demo.clipRaised && demo.fps >= 2 && demo.fps < CL.light_under_fps ? lightFor + 1 : 0;
+      if (lightFor >= CL.light_after_sec) {
+        clips.light = true; renderStep = renderSteps.length - 1; tryingFor = 0; demo.clipFloor = clipFloor();
+        const [w, h] = clips.clipSize;
+        log('clips: Program ran at ' + Math.round(demo.fps) + ' fps, so the clip memory is lighter from now on: ' + w + ' × ' + h + ', ' + CL.light_fps + ' frames a second');
+      }
+    }
+    const canTry = !clips.light && renderStep > 0 && failedTries < CL.slow_tries && !demo.recording && demo.lightStep === 0 && seen;
     roomFor = canTry && tryingFor === 0 && demo.fps >= SETTINGS.lite.fast_fps ? roomFor + 1 : 0;
     if (lastShape !== null && shape !== lastShape && canTry && tryingFor === 0 && failedTries > 0) tryBigger('the crystal changed shape');
     else if (roomFor >= CL.slow_sec && failedTries === 0) { roomFor = 0; tryBigger('there is room (' + Math.round(demo.fps) + ' fps)'); }
@@ -1471,11 +1484,11 @@
     // draws about once a second), which says nothing about the graphics chip.
     if (!demo.clipRaised || demo.recording || renderStep >= renderSteps.length - 1 || document.visibilityState !== 'visible'
         || demo.fps < 2) { slowFor = 0; return; }
-    const slow = demo.fps < CL.slow_fps || clipFps < CL.clip_min_fps;
+    const costly = tryingFor > 0 && demo.fps < fpsBefore * CL.try_keep, slow = demo.fps < CL.slow_fps || clipFps < CL.clip_min_fps || costly;
     slowFor = slow ? slowFor + 1 : 0;
-    if (slowFor < CL.slow_sec) return;
+    if (slowFor < (costly || demo.fps < CL.slow_fps / 2 ? CL.try_sec : CL.slow_sec)) return;
     slowFor = 0;
-    if (tryingFor > 0) { failedTries = demo.fps < CL.slow_fps / 2 ? CL.slow_tries : failedTries + 1; tryingFor = 0; }
+    if (tryingFor > 0) { failedTries = costly || demo.fps < CL.slow_fps / 2 ? CL.slow_tries : failedTries + 1; tryingFor = 0; }
     const was = [demo.canvas.width, demo.canvas.height];
     renderStep++;
     demo.clipFloor = clipFloor();
@@ -1836,10 +1849,12 @@
     const sliders = [['glow', 'Glow', 1], ['halo', 'Halo', 1], ['soft', 'Soft edges', 1], ['highlights', 'Highlights', 1], ['tone', 'Tone', 2], ['warm', 'Warmth', 1, -1],
                      ['rich', 'Colour', 1.6], ['contrast', 'Contrast', 1], ['grain', 'Grain', 0.12], ['fringe', 'Fringe', 0.02], ['edge', 'Dark corners', 0.6]];
     const inputs = {};
-    const keep = () => { try { localStorage.setItem('qrtz.look', JSON.stringify(Object.fromEntries(sliders.map(([k]) => [k, fin[k]])))); } catch (e) { /* not remembered */ } };
+    // (Dec 31, 2026) The four values of the stylised filters (Poster, Print, Tape, Duo) have no slider: a look sets them.
+    const styles = ['poster', 'dots', 'lines', 'duo'], kept = sliders.map(([k]) => k).concat(styles);
+    const keep = () => { try { localStorage.setItem('qrtz.look', JSON.stringify(Object.fromEntries(kept.map((k) => [k, fin[k] || 0])))); } catch (e) { /* not remembered */ } };
     const show = () => {
       for (const [k] of sliders) inputs[k].value = fin[k] || 0;
-      for (const b of $('looks').children) b.setAttribute('aria-pressed', String(sliders.every(([k]) => !(k in looks[b.dataset.look]) || Math.abs(looks[b.dataset.look][k] - (fin[k] || 0)) < 1e-6)));
+      for (const b of $('looks').children) b.setAttribute('aria-pressed', String(kept.every((k) => !(k in looks[b.dataset.look]) || Math.abs(looks[b.dataset.look][k] - (fin[k] || 0)) < 1e-6)));
     };
     const use = (name) => { Object.assign(fin, looks[name]); keep(); show(); log('look: ' + name); };
     for (const name of Object.keys(looks)) {
@@ -1848,7 +1863,9 @@
       b.title = { raw: 'No filter: the scenes exactly as they are drawn', film: 'Film: gentle contrast, a little glow and grain. The one QRTZ starts with',
         clean: 'Clean: crisp and sharp, no grain or soft corners', dream: 'Dream: heavy bloom and haze, soft all over',
         noir: 'Noir: black and white, hard contrast, heavy grain', neon: 'Neon: strong colour, glow, and colour fringes at the edges',
-        amber: 'Amber: the whole picture leans warm', ice: 'Ice: cool, with bright washed highlights' }[name] || 'The ' + name + ' filter';
+        amber: 'Amber: the whole picture leans warm', ice: 'Ice: cool, with bright washed highlights',
+        poster: 'Poster: flat steps of colour, like a screen print', print: 'Print: the picture in dots, big where it is bright',
+        tape: 'Tape: an old screen, with dark rows, colour fringes and grain', duo: 'Duo: two colours of the palette, darks one, brights the other' }[name] || 'The ' + name + ' filter';
       b.onclick = () => use(name);
       $('looks').appendChild(b);
     }
@@ -1864,7 +1881,7 @@
       row.append(label, input);
       $('look_sliders').appendChild(row);
     }
-    try { const kept = JSON.parse(localStorage.getItem('qrtz.look') || 'null'); if (kept) for (const [k] of sliders) if (typeof kept[k] === 'number') fin[k] = kept[k]; } catch (e) { /* the settings' look */ }
+    try { const kept = JSON.parse(localStorage.getItem('qrtz.look') || 'null'); if (kept) for (const k of sliders.map(([n]) => n).concat(styles)) if (typeof kept[k] === 'number') fin[k] = kept[k]; } catch (e) { /* the settings' look */ }
     $('look_reset').onclick = () => use(looks.film ? 'film' : Object.keys(looks)[0]);
     show();
   }
@@ -2496,8 +2513,8 @@
   // ---- Controls: the six sliders and the Waves switch ----
   const controlNames = { warp: 'Warp', ripple: 'Ripple', intensity: 'Intensity', bass: 'Bass', mids: 'Mids', treble: 'Treble' };
   const controlTips = {
-    warp: 'How far the picture bends', ripple: 'How far the bass ripples the picture',
-    intensity: 'How strongly the music moves everything', bass: 'How much the bass counts', mids: 'How much the mids count', treble: 'How much the treble counts',
+    warp: 'Warp: how far the whole picture bends and sways, in every scene. Left holds it still', ripple: 'Ripple: how far the bass swells the picture out from the crystal, in every scene',
+    intensity: 'Intensity: how strongly the music moves everything. Left is still, right is past the usual reach', bass: 'Bass: how hard the bass kicks', mids: 'Mids: how far the mids move things', treble: 'Treble: how far the treble moves things',
   };
   const sliders = {};
   for (const name of SETTINGS.operator.controls) {
@@ -3166,7 +3183,8 @@
       b.classList.toggle('pick', st.held !== null && b.dataset.scene === st.tempoPick && st.tempoPick !== st.held);
     }
     $('follow').setAttribute('aria-pressed', String(st.held === null));
-    $('scene_coming').textContent = sceneComing ? sceneNames[sceneComing].toLowerCase() + (st.from !== st.to ? ' fading in' : ' on the next bar') : '';
+    // A scene that was asked for while its shaders are still being built says so (it used to say "on the next bar" for as long as that took).
+    $('scene_coming').textContent = sceneComing ? sceneNames[sceneComing].toLowerCase() + (st.from !== st.to ? ' fading in' : demo.sceneBuilding === sceneComing ? ' getting ready' : ' on the next bar') : '';
     $('scene_note').textContent = st.held !== null
       ? 'Held by hand. Auto would show ' + sceneNames[st.tempoPick] + '.'
       : !st.rotating ? 'The tempo picks the scene' + (beats.locked ? ': ' + Math.round(beats.bpm) + ' BPM is ' + sceneNames[st.tempoPick] + '.' : '.')
@@ -3262,8 +3280,8 @@
         $('progress').setAttribute('aria-valuenow', String(Math.round(sound.duration ? 100 * sound.position / sound.duration : 0)));
         showTransport();
       }
-      $('fps').textContent = Math.round(demo.fps) + ' fps' + (demo.lightStep > 0 ? ' · light ' + lightShare(demo.lightStep) : '');
-      $('fps').title = demo.lightStep > 0 ? 'Light setting: this computer\'s graphics chip couldn\'t keep up, so the picture is drawn at ' + lightShare(demo.lightStep) + ' of its size and scaled up. It goes back by itself when there is room.' : '';
+      $('fps').textContent = Math.round(demo.fps) + ' fps' + (demo.lightStep > 0 ? ' · light' + (SETTINGS.lite.steps[demo.lightStep] < 1 ? ' ' + lightShare(demo.lightStep) : '') : '');
+      $('fps').title = demo.lightStep > 0 ? 'Light setting: this computer\'s graphics chip couldn\'t keep up, so the picture is drawn with less fine detail' + (SETTINGS.lite.steps[demo.lightStep] < 1 ? ', at ' + lightShare(demo.lightStep) + ' of its size and scaled up' : ', at its full size') + '. It goes back by itself when there is room.' : '';
       $('fps').classList.toggle('bad', demo.fps < op.fps_alert);
       $('fps').classList.toggle('warn', demo.fps >= op.fps_alert && demo.fps < op.fps_warn);
       // The live crystal: its shape and spin angle.

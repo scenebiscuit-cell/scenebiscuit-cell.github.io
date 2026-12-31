@@ -47,11 +47,17 @@ class ClipRecorder {
         this.frames = 0; this.skipped = 0;     // frames encoded, and frames left out because the encoder was behind
         this.blocked = null;                   // a reason while saving isn't allowed (a live camera)
         this.running = false;
+        // (Dec 31, 2026) A lighter memory for a computer that can't keep up (light_size, light_fps, light_mbps; the panel sets it). Encoding
+        // 1920 x 1080 at 30 a second took a small Intel chip a third of its frame rate, for clips nobody had asked for yet.
+        this.light = false; this.lastTs = -Infinity;
     }
 
     // A shape's clip size in pixels, [width, height], even (H.264 wants that).
     static sizeOf(cfg, shape) { return cfg[shape].map((n) => Math.max(Math.round(n) & ~1, 16)); }
-    get clipSize() { return ClipRecorder.sizeOf(this.cfg, this.shape); }
+    get clipSize() {
+        const size = ClipRecorder.sizeOf(this.cfg, this.shape), share = this.light ? this.cfg.light_size || 1 : 1;
+        return share < 1 ? size.map((n) => Math.max(Math.round(n * share) & ~1, 16)) : size;
+    }
 
     // Landscape or vertical from the next frame on. The memory starts again (a clip is one size),
     // so a clip saved straight after holds only the seconds since. False if it's already that shape.
@@ -115,7 +121,8 @@ class ClipRecorder {
     encodeFrame(frame) {
         const from = [frame.displayWidth, frame.displayHeight];
         if (from[0] < 16 || from[1] < 16) return;
-        const [width, height] = this.clipSize;
+        const [width, height] = this.clipSize, ts = this.now();
+        if (this.light && this.cfg.light_fps > 0 && ts - this.lastTs < 0.75 * US / this.cfg.light_fps) return;   // a lighter memory keeps fewer frames
         if (!this.size || this.size.width !== width || this.size.height !== height) this.setupVideo(width, height);
         const encoder = this.videoEncoder;
         if (!encoder || encoder.state !== 'configured') return;
@@ -123,7 +130,7 @@ class ClipRecorder {
         // RX 9070: mostly 20 ms a frame, but up to 20 frames waiting now and then, and seconds
         // when it first starts), so it may hold up to queue_sec of frames before that counts.
         if (encoder.encodeQueueSize > Math.max(3, this.cfg.queue_sec * this.cfg.fps)) { this.skipped++; return; }
-        const ts = this.now();
+        this.lastTs = ts;
         const key = this.lastKey === undefined || ts - this.lastKey >= this.cfg.keyframe_sec * US;
         if (key) this.lastKey = ts;
         // Program's picture, cut to the clip's shape and drawn at the clip's size.
@@ -162,7 +169,7 @@ class ClipRecorder {
         const size = this.size = { width, height };
         this.video = []; this.videoMeta = null; this.lastKey = undefined;
         for (const [codec, muxCodec] of [[avcCodec(width, height), 'avc'], ['vp09.00.40.08', 'vp9']]) {
-            const config = { codec, width, height, bitrate: this.cfg.video_mbps * 1e6, framerate: this.cfg.fps, latencyMode: 'realtime' };
+            const config = { codec, width, height, bitrate: (this.light && this.cfg.light_mbps || this.cfg.video_mbps) * 1e6, framerate: this.light && this.cfg.light_fps || this.cfg.fps, latencyMode: 'realtime' };
             if (muxCodec === 'avc') config.avc = { format: 'avc' };
             const check = await VideoEncoder.isConfigSupported(config).catch(() => null);
             if (this.size !== size) return;  // the shape changed again while asking

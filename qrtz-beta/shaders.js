@@ -163,8 +163,13 @@ const int SHAPE_OCTAHEDRON = 2;
 const int SHAPE_EMERALD = 3;
 const int SHAPE_DISCO = 4;
 
-vec3 planeNormals[NUM_PLANES];
-float planeDists[NUM_PLANES];
+// The facets: which way each faces (x, y, z) and how far out it lies (w). The engine works them out once a frame
+// (gemFacets in demo.js). Until Dec 31, 2026 this shader worked them out again for every pixel, about half of
+// what the crystal cost on a laptop chip. Only the facets the shape has are sent, uPlaneCount of them; the
+// first is always the table.
+uniform vec4 uPlanes[NUM_PLANES];
+uniform float uPlaneCount;
+int planeCount = NUM_PLANES;
 
 float planeScale = 1.0;
 float sphereRadius = 0.0;
@@ -187,8 +192,8 @@ vec3 sliceShift = vec3(0.0);
 // height with straight sides, so the stack steps like a contour model. A flat facet (the
 // table) either leaves a layer whole or, above it, leaves nothing.
 void planeAt(int i, out vec3 n, out float d) {
-    n = planeNormals[i];
-    d = planeDists[i] * planeScale;
+    n = uPlanes[i].xyz;
+    d = uPlanes[i].w * planeScale;
     if (SLICES && sliceHi < FAR) {
         d -= n.y * 0.5 * (sliceLo + sliceHi);
         float across = length(n.xz);
@@ -217,87 +222,8 @@ mat3 rotateZ(float a) {
     return mat3(c, s, 0.0,  -s, c, 0.0,  0.0, 0.0, 1.0);
 }
 
-vec3 ringNormal(float angle, float out_, float up) {
-    return normalize(vec3(cos(angle) * out_, up, sin(angle) * out_));
-}
-
-void shapePlane(int shape, int ring, int i, out vec3 normal, out float dist) {
-    float step45 = 2.0 * PI / float(RING);
-    float a = float(i) * step45;
-    normal = ringNormal(a, ring == 1 ? 1.0 : 0.7, ring == 0 || ring > 2 ? 0.7 : (ring == 2 ? -0.7 : 0.0));
-    dist = UNUSED_PLANE;
-    if (ring > 2) {
-        // The Brilliant's small facets, each on the ridge between two of the big ones.
-        if (shape == SHAPE_BRILLIANT) {
-            if (ring == 3) { normal = ringNormal(a, 0.42, 0.91); dist = 0.668; }    // stars, round the table
-            if (ring == 4) { normal = ringNormal(a, 0.9, 0.44); dist = 0.85; }      // upper girdle facets
-            if (ring == 5) { normal = ringNormal(a, 0.78, -0.626); dist = 0.741; }  // lower girdle facets, long down the pavilion
-        }
-        return;
-    }
-
-    if (shape == SHAPE_BRILLIANT || shape >= SHAPE_DISCO) {
-        float offset = (float(i) + 0.5) * step45;
-        if (ring == 0) { normal = ringNormal(offset, 0.62, 0.78); dist = 0.74; }
-        if (ring == 1) { normal = ringNormal(a, 1.0, 0.04); dist = 0.82; }
-        if (ring == 2) { normal = ringNormal(offset, 0.76, -0.65); dist = 0.70; }
-    } else if (shape == SHAPE_QUARTZ) {
-        if (i < 6) {
-            float side = float(i) * PI / 3.0;
-            if (ring == 0) { normal = ringNormal(side, 0.625, 0.781); dist = 0.742; }
-            if (ring == 1) { normal = ringNormal(side, 1.0, 0.0); dist = 0.5; }
-            if (ring == 2) { normal = ringNormal(side, 0.574, -0.819); dist = 0.656; }
-        }
-    } else if (shape == SHAPE_OCTAHEDRON) {
-        if (i < 4 && ring != 1) {
-            float side = (float(i) + 0.5) * PI / 2.0;
-            normal = ringNormal(side, 0.765, ring == 0 ? 0.644 : -0.644);
-            dist = 0.612;
-        }
-    } else {
-        float reach = 0.806;
-        if (i % 4 == 0) reach = 0.85;
-        if (i % 4 == 2) reach = 0.55;
-        if (ring == 0) { normal = ringNormal(a, 0.6, 0.8); dist = 0.6 * reach + 0.12; }
-        if (ring == 1) { normal = ringNormal(a, 1.0, 0.0); dist = reach; }
-        if (ring == 2) { normal = ringNormal(a, 0.65, -0.76); dist = 0.65 * reach + 0.038; }
-    }
-}
-
-float tableHeight(int shape) {
-    if (shape == SHAPE_BRILLIANT || shape >= SHAPE_DISCO) return 0.42;
-    if (shape == SHAPE_EMERALD) return 0.38;
-    return UNUSED_PLANE;
-}
-
+// How much a swell (the bass) grows the gem; gemFacets in demo.js uses the same number.
 const float SWELL_GROW = 0.3;
-
-void buildGem(float swell) {
-    breathe = swell;
-    int shapeA = int(uShapeA + 0.5);
-    int shapeB = int(uShapeB + 0.5);
-    bool morphing = uMorph > 0.0;
-
-    planeNormals[0] = vec3(0.0, 1.0, 0.0);
-    float size = uSize * uScale * (1.0 + SWELL_GROW * max(swell, 0.0));
-    planeDists[0] = mix(tableHeight(shapeA), tableHeight(shapeB), uMorph) * size;
-
-    for (int ring = 0; ring < RINGS; ring++) {
-        for (int i = 0; i < RING; i++) {
-            vec3 normal, normalB;
-            float dist, distB;
-            shapePlane(shapeA, ring, i, normal, dist);
-            if (morphing) {
-                shapePlane(shapeB, ring, i, normalB, distB);
-                normal = normalize(mix(normal, normalB, uMorph) + vec3(0.0, 1e-4, 0.0));
-                dist = mix(dist, distB, uMorph);
-            }
-            int index = 1 + ring * RING + i;
-            planeNormals[index] = normal;
-            planeDists[index] = dist * size;
-        }
-    }
-}
 
 bool hitGem(vec3 ro, vec3 rd, out float tEnter, out float tExit, out vec3 normal, out float edgeDist) {
     tEnter = -FAR;
@@ -305,6 +231,7 @@ bool hitGem(vec3 ro, vec3 rd, out float tEnter, out float tExit, out vec3 normal
     float tSecond = -FAR;
     normal = vec3(0.0);
     for (int i = 0; i < NUM_PLANES; i++) {
+        if (i >= planeCount) break;
         vec3 pn;
         float pd;
         planeAt(i, pn, pd);
@@ -372,6 +299,7 @@ vec3 traceInside(vec3 pos, vec3 dir, float ior) {
         float nearest = FAR;
         vec3 exitNormal = vec3(0.0, 1.0, 0.0);
         for (int i = 0; i < NUM_PLANES; i++) {
+            if (i >= planeCount) break;
             vec3 pn;
             float pd;
             planeAt(i, pn, pd);
@@ -461,7 +389,7 @@ vec3 throughGem(vec2 uv, vec3 pos, vec3 rd, vec3 normal, mat3 toView, float spre
 bool pickSlice(vec3 ro, vec3 rd) {
     float n = clamp(floor(sliceCount + 0.5), 2.0, float(MAX_SLICES));
     float size = uSize * uScale * (1.0 + SWELL_GROW * max(breathe, 0.0));
-    float top = min(planeDists[0], size);
+    float top = min(uPlanes[0].w, size);
     float bottom = -1.1 * size;
     float height = (top - bottom) / n;
     float best = FAR;
@@ -674,7 +602,8 @@ void main() {
         float reach = 1.3 * uSize * uScale * (1.0 + SWELL_GROW * max(uBreathe, 0.0)) + 0.01;
         if (uCameraDistance * uCameraDistance * (1.0 - toward.z * toward.z) > reach * reach) { fragColor = vec4(0.0); return; }
     }
-    buildGem(uBreathe);
+    breathe = uBreathe;
+    planeCount = clamp(int(uPlaneCount + 0.5), 1, NUM_PLANES);
     sliceCount = uSlices;
     mat3 toGem = rotateY(-uAngle) * rotateX(uTilt) * rotateZ(uRoll);
     vec3 from = toGem * vec3(0.0, 0.0, -uCameraDistance);

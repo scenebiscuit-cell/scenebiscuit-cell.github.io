@@ -100,7 +100,7 @@
         // The light step is set on the engine itself (lightStep) and put back after: nothing is remembered from a test.
         const lite = ST.lite || {}, was = { auto: lite.auto, light: q.lightStep, fixed: q.fixedScene, paused: q.paused, size: q.outputSize };
         const light = Math.min(Math.max(Math.round(cfg.light_step || 0), 0), (lite.steps || [1]).length - 1);
-        report.light_step = light; report.light_steps = (lite.steps || [1]).length - 1;
+        report.light_step = light; report.light_steps = (lite.steps || [1]).length - 1; report.light_share = (lite.steps || [1])[light];
         running = true;
         try {
             lite.auto = false; q.lightStep = light;
@@ -211,7 +211,7 @@
         lines.push('QRTZ speed test, ' + r.when);
         lines.push('Graphics chip: ' + r.chip);
         lines.push('System: ' + r.system + ', ' + r.processors + ' processor threads' + (r.screen_fps ? ', the screen shows ' + r.screen_fps + ' frames a second' : ', the window was hidden (scenes timed alone)'));
-        lines.push('Picture: ' + r.picture + (r.light_step > 0 ? ', the light setting on (step ' + r.light_step + ' of ' + r.light_steps + ': the picture is drawn smaller and scaled up)' : ' at full quality (the light setting off)'));
+        lines.push('Picture: ' + r.picture + (r.light_step > 0 ? ', the light setting on (step ' + r.light_step + ' of ' + r.light_steps + (r.light_share < 1 ? ': less fine detail, the picture drawn smaller and scaled up)' : ': the full size with less fine detail)') : ' at full quality (the light setting off)'));
         lines.push('');
         lines.push(pad('Scene', 20) + pad('fps', 7) + pad('slowest', 9) + pad('starts in', 11) + 'verdict');
         for (const s of r.scenes) {
@@ -223,7 +223,7 @@
         const m = r.summary;
         lines.push(m.smooth + ' smooth (60 or more), ' + m.ok + ' ok (' + r.baseline_fps + ' or more), ' + m.dips + ' dip under ' + r.baseline_fps + ', ' + m.too_slow + ' too slow' + (m.not_started ? ', ' + m.not_started + ' did not start' : '') + '.');
         if (m.slowest.length) lines.push('Heaviest scenes: ' + m.slowest.join(', ') + '.');
-        if (m.second_look) lines.push('Light setting: the ' + m.second_look + ' under ' + r.baseline_fps + ' timed again with the picture drawn smaller (' + r.light_picture + ') and scaled up, which QRTZ does by itself on a slower computer: ' + m.second_look_ok + ' of ' + m.second_look + ' then hold ' + r.baseline_fps + ' or more.');
+        if (m.second_look) lines.push('Light setting: the ' + m.second_look + ' under ' + r.baseline_fps + ' timed again with less fine detail and the picture drawn smaller (' + r.light_picture + ') and scaled up, which QRTZ does by itself on a slower computer: ' + m.second_look_ok + ' of ' + m.second_look + ' then hold ' + r.baseline_fps + ' or more.');
         lines.push('fps: the frames a second this computer can draw of the scene (past the screen\'s own rate when there is room); slowest: in its heaviest moments, a drop included.');
         return lines.join('\n');
     }
