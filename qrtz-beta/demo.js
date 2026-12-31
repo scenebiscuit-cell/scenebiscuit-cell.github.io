@@ -64,7 +64,21 @@ const SETTINGS = {
              energy: 0.8, pulse: 0.016, pulse_lag: 0.07, pulse_rise: 0.1, pulse_fall: 0.4, wave: 0.004, wave_long: 0.8, wave_beats: 4,
              beat: 0.006, beat_hold: 0.08, beat_rise: 0.06, beat_fall: 0.25, sway: 0.003, sway_sec: 0.12,
              scenes: { mandala: 0.5, organic: 0.5, cymatics: 0.5, grid: 0.5, flow: 0.5, drip: 0, doodle: 0.4, ink: 0.5 } },
-    finish: { on: true, contrast: 0.45, rich: 1.05, glow: 0.3, glow_from: 0.55, glow_knee: 0.35, glow_size: 0.03, edge: 0.3, edge_from: 0.5, grain: 0.04,
+    // settings.json "drop_light" (Dec 29, 2026; the owner: "the crystal breaking drop needs a lot more work, it's just falling
+    // behind visually with all these new changes"): a drop's energy, drawn by the finishing pass, so in every scene.
+    // As the crystal breaks a shock ring runs `shock_reach` picture heights out from it (most of the way in `shock_sec`),
+    // bending the picture by up to `shock` picture heights as it passes and fading as it goes; the whole picture is pushed
+    // in `punch` toward the crystal and eases back over `punch_sec`; `sparks` bright sparks fly up to `spark_far` out and
+    // live `spark_sec`; and a heart of light, `heart` bright, stays where the crystal was until the pieces are home (in over
+    // `heart_in_sec`, out over `heart_out_sec`), so the middle is never empty. As the pieces come home a softer ring,
+    // `home_shock`, runs back in to the crystal. `scenes`: each scene's share (a scene not named: 1); Paint drip, Doodle
+    // eye and Door are left as they were. `on: 0`: the drop as it was.
+    drop_light: { on: 1, shock: 0.05, shock_reach: 1.35, shock_sec: 0.5, punch: 0.04, punch_sec: 0.8, heart: 0.85, heart_in_sec: 0.4, heart_out_sec: 1.0,
+                  sparks: 0.9, spark_far: 0.8, spark_sec: 3.5, home_shock: 0.025, home_sec: 0.7, scenes: { drip: 0, doodle: 0, door: 0 } },
+    // `smooth_edges` (Dec 30, 2026; the owner: the graphics "look like early 2010 graphics"): the engine drew every hard edge as a
+    // staircase; the finishing pass now smooths them (0: as before). `smooth_scenes`: a scene's share of it (Doodle eye's ink and
+    // Paint drip stay as they were drawn).
+    finish: { on: true, smooth_edges: 1, smooth_scenes: { doodle: 0, drip: 0 }, contrast: 0.45, rich: 1.05, glow: 0.3, glow_from: 0.55, glow_knee: 0.35, glow_size: 0.03, edge: 0.3, edge_from: 0.5, grain: 0.04,
               soft: 0.5, soft_from: 0.45, soft_size: 0.012, fringe: 0.006, highlights: 0.3, tone: 1, warm: 0, lift: 0.025, halo: 0.16, halo_size: 3.5,
               looks: {
                   raw: { contrast: 0, rich: 1, glow: 0, halo: 0, soft: 0, fringe: 0, highlights: 0, tone: 0, warm: 0, lift: 0, edge: 0, grain: 0 },
@@ -77,12 +91,18 @@ const SETTINGS = {
                   ice: { contrast: 0.5, rich: 0.8, glow: 0.35, halo: 0.2, soft: 0.3, fringe: 0.004, highlights: 0.6, tone: 0.3, warm: -0.8, lift: 0.03, edge: 0.3, grain: 0.03 },
               } },
     audio: {
+        // Opening a track: how long a file may take to show it can be played before it is given up (the playing track carries on).
+        open_wait_sec: 20,
         // In the app, when computer sound stops by itself (a sleep, a change of speakers), the panel
         // tries to take it up again after each of these waits, in seconds, then gives up.
         computer_sound_retry_sec: [1, 3, 8, 20],
         bands_hz: { bass: [20, 150], mids: [150, 2000], treble: [4000, 16000] },
         band_gain: { bass: 2, mids: 2.5, treble: 5 },
-        auto_gain: { target: 0.25, max: 12, halflife_sec: 20, rise_sec: 2, floor: 0.002 },
+        // `max`: the most a quiet input is lifted. `max_clean` (Dec 30, 2026): the same for a file or the computer's own sound,
+        // which carry no room noise to lift with the music. The owner's computer sound came in near -43 dB, the lift stood at
+        // its cap of 12 and every scene got about a third of the bass, mids and treble ("the music didn't interact very well
+        // with the scenes"). The microphone keeps `max`, or the room's hiss would dance when the music stops.
+        auto_gain: { target: 0.25, max: 12, max_clean: 100, halflife_sec: 20, rise_sec: 2, floor: 0.002 },
         meter_floor_db: -48, meter_attack_sec: 0.02, meter_release_sec: 0.3,
         attack_sec: 0.05, release_sec: 0.3, fluid_sec: 0.07,
         drop_breakdown_ratio: 0.35, drop_breakdown_sec: 4, drop_return_ratio: 0.6, drop_rise_ratio: 3,
@@ -113,7 +133,7 @@ const SETTINGS = {
     // Shaders, Dancing shadows) slide apart in slabs. Paint drip, Doodle eye, Door and Crystal only are as they were.
     drops: { ways: { organic: ['fall', 'spiral'], flow: ['spiral', 'slices'], grid: ['burst', 'spiral'], mandala: ['ring', 'spiral'],
                      cymatics: ['ring', 'burst'], shards: ['burst', 'fall'],
-                     vortex: ['spiral', 'ring'], pipes: ['burst', 'ring'], city: ['fall', 'slices'], terrain: ['fall', 'burst'], topography: ['slices', 'ring'], liquid: ['fall', 'ring'], ink: ['ring', 'spiral'], prism: ['slices', 'ring'], particles: ['burst', 'spiral'], deck: ['slices', 'burst'], shadows: ['fall', 'slices'], funhouse: ['slices', 'burst'], garden: ['burst', 'fall'], supernova: ['burst', 'ring'] },
+                     vortex: ['spiral', 'ring'], pipes: ['burst', 'ring'], city: ['fall', 'slices'], terrain: ['fall', 'burst'], topography: ['slices', 'ring'], liquid: ['fall', 'ring'], ink: ['ring', 'spiral'], prism: ['slices', 'ring'], particles: ['burst', 'spiral'], deck: ['slices', 'burst'], shadows: ['fall', 'slices'], funhouse: ['slices', 'burst'], garden: ['burst', 'fall'], supernova: ['burst', 'ring'], video: ['slices', 'burst'], oil: ['burst', 'fall'] },
              flow_whip: 2.4, flow_bend: 2.5, grid_tumble: 0.3, mandala_swirl: 0.6, mandala_rings: 2, push: 0.05,
              cymatics_flat: 0.9, cymatics_ridge: 0.8, organic_bloom: 0.4 },
     crystal: {
@@ -148,7 +168,12 @@ const SETTINGS = {
         // to take it out of the rotation or only pair it with certain scenes, maybe create an 'auto' section for
         // crystal as well"). `out`: crystals Auto never brings up (the panel's tick boxes); `only_with`: for a crystal,
         // the only scenes Auto brings it up in. A crystal picked by hand is held until Auto is pressed.
-        auto: { out: [], only_with: { layers: ['organic', 'flow', 'mandala', 'deck', 'crystal', 'cymatics'] } },
+        // `cast` (Dec 30, 2026; the owner picked "cast it per scene" for a crystal that "doesn't fit into a lot of these scenes"):
+        // for a scene, the crystals Auto may show there, so each scene has the crystal that belongs to it (a mirror ball over the
+        // Skyline street, the contour-slab crystal over the Contour lines, the ball of flowers in the Garden). A scene not named
+        // takes any; a crystal the operator picks by hand is left alone, as ever.
+        auto: { out: [], only_with: { layers: ['organic', 'flow', 'mandala', 'deck', 'crystal', 'cymatics', 'topography'] },
+                cast: { city: ['disco'], topography: ['layers', 'cluster'], garden: ['ball'], terrain: ['brilliant', 'cluster', 'ball'] } },
         camera_distance: 3, camera_lens: 1.6, render_samples: 2,
         // Real glass (Dec 15, 2026). `amount`: 0 the first look (every facet evenly lit), 1 glass as it is, with no
         // light of its own: it shows the picture where a ray leaves it forward, the dark room behind the camera
@@ -206,7 +231,9 @@ const SETTINGS = {
         // `shard_bend` picture heights, and flashes `shard_flash` bright as it catches a lamp; the cut edge,
         // `shard_bevel` wide, is bright toward the light and dark away from it. The burst also sends one ring
         // over the whole picture, `explode_ripple` strong (0: none).
-        shard_depth: 0.8, shard_lean: 0.6, shard_flash: 0.7, shard_clear: 0.5, shard_bend: 0.12, shard_bevel: 0.014, explode_ripple: 1.5,
+        // Dec 29, 2026 (the owner: the break "is just falling behind visually"): more of the scene shows through a piece (`shard_clear` was 0.5),
+        // bent further (`shard_bend` was 0.12), and its colours part as through cut glass (`shard_split`, 0: not, as before).
+        shard_depth: 0.8, shard_lean: 0.6, shard_flash: 0.7, shard_clear: 0.64, shard_bend: 0.15, shard_split: 0.3, shard_bevel: 0.014, explode_ripple: 1.5,
     },
     beats_per_bar: 4,
     max_flashes_per_second: 3,
@@ -306,10 +333,20 @@ const SETTINGS = {
     // summits take the palette's brightest colour (the shore keeps `tint`), as a map colours height.
     topo: { layers: 20, size: 1.3, height: 0.42, view_deg: 32, tilt_deg: 44, turn: 0, sea: 0.16, coast: 1, tide: 0.03, tide_bars: 8, fire: 0.4, top_tint: 0.5,
             // how sharp each land is, 0 (round and low) to 1 (tall and jagged): the mood picks by it (D36)
-            sharpness: { atoll: 0, islands: 0.15, volcano: 0.3, valley: 0.45, massif: 0.6, canyon: 0.7, range: 0.85, spires: 1 },
+            sharpness: { atoll: 0, islands: 0.15, volcano: 0.3, valley: 0.45, massif: 0.6, canyon: 0.7, range: 0.85, spires: 1,
+                         brilliant: 0.1, emerald: 0.3, pyramid: 0.5, point: 0.7, cluster: 0.85, twin: 1 },
             gap_min: 0.3, gap_max: 1.0, wave_amount: 0.9, waves: 1.25, wave_per_bar: 0.5,
             twist_deg: 7, twist_swings: 2, twist_lag_deg: 26, slide_rest: 0.01, slide_mids: 0.05,
             lands: ['range', 'atoll', 'volcano', 'spires', 'canyon', 'islands', 'massif', 'valley'], hold_bars: 4, morph_bars: 2,
+            // Drawing crystals (Dec 30, 2026; the owner: "the layers needs to draw from crystal to crystal until it achieves something
+            // cohesive. it doesn't look good at all honestly"). draw 1: the Layers crystal's layers are drawn, one after another from the
+            // base up (each drawn round like a pen going round its outline), into a cut crystal: one of `crystals`, picked by the mood.
+            // It is drawn in draw_bars, stands whole for hold_bars, comes off again from the top in undraw_bars down to its lowest
+            // draw_keep (a share of the layers, so there is always a crystal), those take the next crystal's outline in
+            // draw_morph_bars, and it is drawn again. It stays the size of a crystal (draw_spread: how far it still spreads into a
+            // map, 0 to 1), draw_height of its width high, seen from draw_tilt_deg above. draw 0: the land map, as it was.
+            draw: 1, crystals: ['point', 'brilliant', 'emerald', 'pyramid', 'cluster', 'twin'], draw_bars: 3, undraw_bars: 1, draw_morph_bars: 1, draw_keep: 0.15,
+            draw_height: 0.75, draw_tilt_deg: 30, draw_spread: 0, draw_sketch: 0.55,      // draw_sketch: how strongly the layers still to come show as outlines (0: not at all)
             freq: 2.4, detail: 0.8, drift: 0.01, glass: 0.9, bend: 0.6, depth: 2.5, rim: 0.35, tint: '#f2f5fb', shade: '#3d4d6e', palette: 0.25,
             edge: 0.25, shadow: 0.45, steps: 9, samples: 2, land_size: 1024,
             // The map spreads out (owner, Dec 15, 2026: the layers should spread across more of the screen; the map
@@ -357,7 +394,13 @@ const SETTINGS = {
     // and fades out; `on_track_change` shows it again when a track starts. The bass swells it by
     // up to `swell`.
     name: { size: 0.22, color: '#ffffff', font: 'Inter, "Segoe UI", Helvetica, Arial, sans-serif', weight: 800, opacity: 0.92, max_width: 0.86,
-            logo_height: 0.5, show_bars: 8, fade_bars: 2, on_track_change: 1, swell: 0.04 },
+            logo_height: 0.5, show_bars: 8, fade_bars: 2, on_track_change: 1, swell: 0.04,
+            // Dec 30, 2026 (the owner: "I don't think the logo/name are working correctly"): laid into the photo, the name could not be
+            // read in most scenes, which never show the photo plainly. `over` 1: it lies over the finished picture, in every scene,
+            // with its colours parting `fringe` (picture heights) at the letters' edges and a shade round it, `shade` dark.
+            // `in_picture` 1: also laid into the photo, as it was (and always when the finishing pass is off).
+            // `logo_keep_px`: the logo is remembered on this computer as a PNG at most this many pixels on its longer side.
+            over: 1, in_picture: 0, fringe: 0.003, shade: 0.5, logo_keep_px: 1024 },
     // settings.json "look" (D16): a look for each DJ, made from their name. The name is the seed, so the
     // same name gives the same look on any computer (as long as these lists stay as they are: changing
     // one changes every name's look). `shapes`: the crystals it picks from. `scenes`: the scenes it
@@ -367,7 +410,7 @@ const SETTINGS = {
     // saturation (`sat`) and a lightness (`light`) picked inside its [from, to].
     look: {
         shapes: ['brilliant', 'layers', 'disco', 'cluster', 'skull', 'eyeball', 'ball'],
-        scenes: ['organic', 'flow', 'grid', 'shards', 'mandala', 'deck', 'crystal', 'particles', 'prism', 'cymatics', 'topography', 'drip', 'liquid', 'terrain', 'vortex', 'city', 'door', 'pipes', 'ink', 'doodle', 'shadows', 'funhouse', 'garden', 'supernova'],
+        scenes: ['organic', 'flow', 'grid', 'shards', 'mandala', 'deck', 'crystal', 'particles', 'prism', 'cymatics', 'topography', 'drip', 'liquid', 'terrain', 'vortex', 'city', 'door', 'pipes', 'ink', 'doodle', 'shadows', 'funhouse', 'garden', 'supernova', 'video', 'oil'],
         scene_count: 5,
         controls: { warp: [0.7, 1.5], ripple: [0.6, 1.5] },
         palette: {
@@ -389,10 +432,17 @@ const SETTINGS = {
     // No key: the Scene button holds it.
     // Dec 28, 2026: the crystal's place over the land, as in Mountains (terrain.crystal_world): `crystal_far` away, its middle `crystal_above`
     // above the horizon, `crystal_radius` across at depth 1, drifting `crystal_drift`, with `crystal_light` on the land under it. 0: as it was.
-    topography: { crystal_world: 1, crystal_far: 3.5, crystal_above: 0.03, crystal_radius: 0.72, crystal_drift: 0.9, crystal_light: 0.3,
+    // crystal_lines (Dec 30, 2026; the crystal cast per scene): here the crystal is drawn in the land's own lines, its light and dark as
+    // contour lines (`crystal_line_count` of them, `crystal_line_width` pixels wide) with a line round its outline. 0: as it was.
+    topography: { crystal_lines: 0.85, crystal_line_count: 11, crystal_line_width: 1.2, crystal_world: 1, crystal_far: 3.5, crystal_above: 0.03, crystal_radius: 0.72, crystal_drift: 0.9, crystal_light: 0.3,
                   crag: 0.55, horizon: [0.58, 0.8], camera: [1.0, 1.9], view_sec: 48, lift: 0.62, bass_lift: 0.22, bass_sec: 0.5, rows: 26,
                   speed: 0.12, mids_speed: 0.5, span: 5, far: 9, line_width: 1.4, line_light: 0.95, picture: 0.28, bend: 0.05,
-                  sky: 0.45, sky_soft: 3, haze: 0.22, relief: 1, bands: 10, sea: 0.07, stars: 0.6, bold: 1.2, aurora: 0.45, hold_bars: 8, morph_bars: 4, land_size: 512, land_zoom: 2, surround: 1 },
+                  sky: 0.45, sky_soft: 3, haze: 0.22, relief: 1, bands: 10, sea: 0.07, stars: 0.6, bold: 1.2, aurora: 0.45, hold_bars: 8, morph_bars: 4, land_size: 512, land_zoom: 2, surround: 1,
+                  // Dec 30: the flight (settings.json topography.flight_about). journey 0: the slow slide as it was.
+                  journey: 1, journey_bars: [8, 16], journey_glide_bars: 4, cam: 1.3, hor: 0.66, weave: 0.4, flight: { kick: 0.35, drop_rush: 2.5, weave_len: 4, bank: 0.5, bank_max: 0.2, ease_sec: 0.35 },
+                  places: [ { name: 'valley', cam: 0.75, hor: 0.56, lift: 0.85, crag: 0.7, speed: 0.5, weave: 0.5 }, { name: 'islands', cam: 1.1, hor: 0.62, lift: 0.6, sea: 0.42, crag: 0.3, speed: 0.32, weave: 0.8 },
+                            { name: 'map', cam: 2.4, hor: 0.8, lift: 0.5, speed: 0.22, weave: 0.3 }, { name: 'ridge', cam: 0.95, hor: 0.6, lift: 0.92, crag: 1, speed: 0.7, weave: 0.25 },
+                            { name: 'plain', cam: 1.5, hor: 0.7, lift: 0.35, crag: 0.2, speed: 0.4, weave: 1 }, { name: 'beacon', cam: 0.9, hor: 0.6, crystal_far: 1.8, speed: 0.2, weave: 0.2 } ] },
     // settings.json "moves" (D39): the Dive and Orbit buttons beside Drop. Each runs for a set number of bars and
     // eases back; pressed again while it runs, it ends early. Motion only.
     // dive: an endless zoom into the picture for `bars` bars, one doubling every `bars_per_doubling` bars, easing
@@ -433,18 +483,45 @@ const SETTINGS = {
     // Dec 28, 2026 (the owner on the crystal's interaction), a trial as in City: the crystal hangs over the land `crystal_far` away (the
     // land's own depth; `far` is where the land is lost), its middle `crystal_above` picture heights above the horizon, `crystal_radius`
     // across at depth 1, drifting `crystal_drift` to either side: ridges nearer than it pass in front of it. `crystal_world: 0`: as it was.
-    terrain: { crystal_world: 1, crystal_far: 3.5, crystal_above: 0.02, crystal_radius: 0.72, crystal_drift: 0.9, crystal_light: 0.3,
+    terrain: { crag: 0.9, snow: 0.55,      // Dec 30: sharp ridges, snow everywhere, a smaller crystal (settings.json terrain.ridges_about has the numbers as they were)
+               crystal_world: 1, crystal_far: 3.5, crystal_above: 0.02, crystal_radius: 0.5, crystal_drift: 0.9, crystal_light: 0.6,
                speed: 0.55, far: 9, bass: 0.6, mids: 0.35, treble: 0.2, full: { bass: 0.35, mids: 0.28, treble: 0.4 }, gain: 1.5, power: 1.4, smooth_sec: 0.5,
                history_rows: 14, columns: 96,
                // (Dec 18, 2026, the owner: "more variation from the music and more interesting terrain") a valley `valley_wide`
                // of the land's width winds `valley_wander` from side to side; `ridges`: how sharp the ridged country is;
                // `mesa`: how flat-topped the mesa country; `rest`: low dunes under quiet music; `drop_wall`: the wall a drop
                // raises; `bass_lift`: the live bass lifts the whole land this much; `shade`: faces lit by their slope.
-               valley_wide: 0.3, valley_wander: 0.45, ridges: 1, mesa: 0.9, rest: 0.1, drop_wall: 0.45, bass_lift: 0.2, shade: 1.1,
-               terraces: 9, body: 1.5, stars: 0.6, horizon: 0.62, camera: 1.25, lift: 0.7, rows: 40, span: 4.5, line_width: 1.4, line_light: 0.18, sun: 1, mist: 0.35, water: 0.1, peak: 1.6,
-               picture: 0.2, bend: 0.04, sky: 0.45, sky_soft: 3, haze: 0.27, far_hills: 0.075,
+               valley_wide: 0.3, valley_wander: 0.45, ridges: 1, mesa: 0.9, rest: 0.1, drop_wall: 0.45, bass_lift: 0.2, shade: 1.5,
+               terraces: 9, body: 1.5, stars: 0.6, horizon: 0.62, camera: 1.25, lift: 0.7, rows: 40, span: 4.5, line_width: 1.4, line_light: 0.18, sun: 1, mist: 0.45, water: 0.14, peak: 1.6,
+               picture: 0.2, bend: 0.04, sky: 0.45, sky_soft: 3, haze: 0.27, far_hills: 0.1,
                // Dec 26, 2026: held to its own slow brightness (level_hold.glsl), as the other scenes are. level_hold: 0 is the scene as it was.
-               level_hold: 0.8, level: 1, level_gain: 2.5, level_sec: 2 },
+               level_hold: 0.8, level: 1, level_gain: 2.5, level_sec: 2,
+               // Dec 29, 2026 (the owner: "mountains needs work. it has almost no variation in scene and the music barely moves it").
+               // A journey: the camera flies from one of `places` to another, each a view and a country of its own, gliding over
+               // `journey_glide_bars` bars every `journey_bars` bars (a number drawn between the two each time) and after a drop. A place
+               // names only what it changes: `horizon`, `lift` (how near the peaks come to the camera's height), `zoom` (the lens),
+               // `speed` (times the scene's), `bank` (a lean, radians) and `drift` (land units a second sideways), the sun (`sun`,
+               // and `sun_x`, `sun_y`: how far it has moved right and up from where it stood), `stars`, `aurora`, `mist`, `water`,
+               // `peak`, `snow`, `step` (more or less terraced), `line_light`, `body`, `haze`, `far_hills`, and the crystal's
+               // `crystal_above` and `crystal_far`. `journey: 0`: the one view, as it was.
+               // The music in the land in view: each part of it swells by `swell` with its own band (the bass the outer ranges,
+               // the mids the slopes, the treble the valley's rim), rising in `swell_up_sec` and settling in `swell_down_sec`;
+               // the flight is `speed_swing` slower in quiet music and as much faster in loud (smoothed over `speed_sec`); a drop
+               // sends it ahead `rush` times faster on a lens `rush_wide` wider, in over `rush_in_sec` and out over `rush_out_sec`.
+               // `swell: 0`, `speed_swing: 0`, `rush: 0`: as it was.
+               // The camera keeps over the valley (`follow_valley`: how much of the way, 0 not at all, as it was; it looks `follow_ahead`
+               // land units ahead) and leans into its turns, `bank_turn` radians for each land unit sideways a second, up to `bank_most`.
+               journey: 1, journey_bars: [12, 20], journey_glide_bars: 4,
+               swell: 0.4, swell_up_sec: 0.07, swell_down_sec: 0.45, speed_swing: 0.45, speed_sec: 1.5, rush: 1.4, rush_wide: 0.22, rush_in_sec: 0.5, rush_out_sec: 2.5,
+               follow_valley: 1, follow_ahead: 1.5, bank_turn: 0.35, bank_most: 0.12, bank_sec: 0.9,
+               places: [
+                   { name: 'valley' },
+                   { name: 'skim', horizon: 0.52, lift: 0.8, zoom: 0.8, speed: 1.6, sun_x: -0.62, sun_y: -0.01, mist: 0.55, far_hills: 0.05, step: -1 },
+                   { name: 'overflight', horizon: 0.76, lift: 0.45, zoom: 1.2, speed: 1.1, water: 0.24, line_light: 0.3, mist: 0.2, snow: 0.5, crystal_above: -0.14 },
+                   { name: 'night', horizon: 0.55, lift: 0.85, speed: 0.7, sun: 0, sun_y: -0.2, stars: 1.6, aurora: 1, line_light: 0.3, mist: 0.2, snow: 0.8, body: 1.2 },
+                   { name: 'lakes', horizon: 0.58, lift: 0.8, zoom: 1.1, speed: 0.6, water: 0.34, mist: 0.6, peak: 2.1, sun_x: -0.42, sun_y: 0.02, step: -1 },
+                   { name: 'mesas', crag: 0.3, horizon: 0.66, lift: 0.9, zoom: 1.35, speed: 0.9, peak: 1.05, step: 0.35, haze: 0.2, mist: 0.15, sun_x: -0.9, sun_y: 0.05 },
+               ] },
     // settings.json "city" (D48, Dec 17, 2026; the owner: "another sound terrain scene that uses like a sound bar
     // levels ... they act like buildings in a city scene getting larger and smaller or wider"): the Sound city scene
     // (scene_city.glsl). Sixteen bands of the sound from `from_hz` to `to_hz`: a band's level is how far it stands
@@ -462,7 +539,28 @@ const SETTINGS = {
     // `crystal_drift` blocks to either side; so it moves and grows with the buildings as the camera travels, whatever stands nearer is in
     // front of it, the wet road mirrors it (`crystal_mirror`) and its light lies on the road (`crystal_light`). `crystal_world: 0` is the
     // flat picture over the scene, as it was.
-    city: { crystal_world: 1, crystal_ahead: 3.2, crystal_ahead_close: 2.1, crystal_near_sec: 3, crystal_high: 0.62, crystal_radius: 0.5, crystal_drift: 0.55, crystal_mirror: 1, crystal_light: 0.5,
+    // `life` (Dec 29, 2026; the owner: "maybe some dancing pedestrians and some funky cars that move and change shapes"): dancers on the
+    // pavements and cars in the road; settings.json city.life says what each number does. `dancers: 0, cars: 0`: the street as it was.
+    // `journey`, `places` (the same day; the owner: "it's just to the same in all the scenes and the buildings could be better"): the camera
+    // travels between districts, gliding to another every `journey_bars` (and on a drop) over `journey_glide_bars`; a place changes only the
+    // numbers it names (`side`: the camera's place across the street, `turn`: how far it looks to one side). `crown`: the share of the
+    // buildings that step in to a narrower upper part. `journey: 0` and `crown: 0`: the street as it was.
+    // `ball` (Dec 30, 2026): in Skyline the crystal is cast as a mirror ball (crystal.auto.cast). While it is the mirror ball its
+    // facets throw spots of light on the buildings and the road, `spots` bright (0: none), `facets` of them round the ball, each
+    // `size` of its facet across; they go round with the ball, and fade in over `fade_sec` when the ball comes.
+    // life.solid (Dec 30, 2026; the owner: "the cars and people in the scene don't look good"): the dancers and cars are solid bodies
+    // with light on them (0: the flat cut-outs, as they were); shadow: how dark the road is under them; pools: the light the cars'
+    // lamps lay on the road.
+    city: { ball: { spots: 0.9, facets: 34, size: 0.22, fade_sec: 1.5 }, life: { solid: 1, shadow: 0.6, pools: 1, dancers: 1, cars: 1, dancer_tall: 0.17, car_size: 1.1, light: 1.2, car_lamps: 1.3, car_speed: 0.6, car_energy: 0.8 },
+            crown: 0.55, journey: 1, journey_bars: [12, 20], journey_glide_bars: 4,
+            window_meter: { on: 1, dim: 0.4, bar: 1.2, floor: 0.15 }, roofs: { share: 0.7, size: 1, light: 1 },     // Dec 30: settings.json city.window_meter_about; on 0 and share 0: as before
+            places: [ { name: 'street' },
+                      { name: 'rooftops', eye: 2.4, look: -0.5, lens: 0.9, tall: 2.4, reach: 30, stars: 1, sway: 0.3 },
+                      { name: 'towers', eye: 0.06, look: 0.5, lens: 0.8, tall: 4.4, sway: 0.1 },
+                      { name: 'kerb', eye: 0.1, look: 0.12, lens: 0.95, side: 0.5, turn: 0.22, sway: 0.04 },
+                      { name: 'boulevard', eye: 0.3, look: 0.08, lens: 1.7, haze: 0.7, reach: 34, sway: 0.05 },
+                      { name: 'neon', eye: 0.12, look: 0.14, tall: 1.8, neon: 2.2, lamps: 1.4, lit: 0.25, side: -0.3, turn: -0.12 } ],
+            crystal_world: 1, crystal_ahead: 3.2, crystal_ahead_close: 2.1, crystal_near_sec: 3, crystal_high: 0.62, crystal_radius: 0.5, crystal_drift: 0.55, crystal_mirror: 1, crystal_light: 0.5,
             from_hz: 40, to_hz: 12000, floor_db: -85, top_db: -25, tilt_db: 22, peak_sec: 6, power: 2, rise_sec: 0.05, fall_sec: 0.28,
             // Dec 17, 2026, later (owner: "3dimensional close to the street, moving through the street"): a street seen
             // from `eye` blocks above the road, looking `look` up through a `lens`, drifting `sway` blocks side to side,
@@ -486,14 +584,28 @@ const SETTINGS = {
             level_gain: 2.5, level_sec: 1.5, walls: 1, walls_speed: 1, swirl: 0.9, door_glass: 1, gem_size: 0.6, brass: 1, arrive: 0.2 },
     // settings.json "garden" (D89, Dec 28, 2026; the owner: "make a scene where it's plants growing to the beat", "particle style with
     // colors", "from seed to plant growth", "show the life cycle"; garden_vertex.glsl, garden_point.glsl). See its _comment.
-    garden: { plants: 56, points: 640, motes: 1400, life_beats: [56, 96], radius: 1.3, ground: 0.36, height: 0.5, leaf: 0.16, flower: 0.085, root: 0.16,
+    garden: { fill: 0.85, soil: 0.9,      // Dec 30: fewer, larger, filled plants (settings.json garden.larger_about has the numbers as they were)
+              // Dec 30, 2026, later (the owner: "needs to look more like its a scene on a forest floor or garden growing, the roots as well, also
+              // when they grow in the forefront of the screen it's hard to see the rest"). bed 1: the ground is drawn (garden_back.glsl): a round bed
+              // of forest floor `bed_radius` garden radii across (60: it runs off into the mist; about 1.2: it ends in a cut rim `bed_height` over the floor round it), lit by the crystal
+              // (`bed_lamp`) and from above (`moon`), with `moss`, fallen leaves (`litter`), `mist` and far `trunks`; 0: the picture behind, as before.
+              // soil_dim: how fast the soil swallows a root's light (per picture height of soil). near_fade: a point nearer the camera than the
+              // first share of its distance to the crystal starts to fade and is gone at the second ([0, 0]: never, as before).
+              // root_spread: how far a side root runs out over the forest floor, in root depths (`root`).
+              bed: 1, bed_radius: 60, bed_height: 0.22, bed_lamp: 1, moon: 0.9, moss: 0.6, litter: 0.7, mist: 1, trunks: 1, soil_dim: 4, near_fade: [0.7, 0.45], root_spread: 2.4,
+              plants: 24, points: 2400, motes: 2600, life_beats: [56, 96], radius: 1.05, ground: 0.36, height: 0.85, leaf: 0.36, flower: 0.2, root: 0.16,
               beat_step: 1, grow_sec: 0.12, idle_after_sec: 2, idle_steps_per_sec: 1.5, drop_steps: 8,
               kick_sway: 0.1, wind: 0.05, lean: 0.35, seed_drift: 0.9, hit_drift: 0.25, hit_span: 0.25, flex_rise_sec: 0.06, flex_fall_sec: 0.22, flex_lag_sec: 0.08,
               burst_rise_sec: 0.15, burst_fall_sec: 3,
-              stem: 0.5, leaf_light: 0.45, flower_light: 1.0, seed_light: 1.0, point: 0.0045, blur: 0.55, bokeh: 3, bokeh_keep: 0.45, focus_range: 0.5,
+              stem: 0.8, leaf_light: 0.85, flower_light: 1.0, seed_light: 1.0, point: 0.008, blur: 0.3, bokeh: 2, bokeh_keep: 0.45, focus_range: 0.5,
               front: 0.8, air: 0.08, back: 0.3, tone: 1.1, tone_white: 0.12, color_speed: 0.01, color_mids: 0.03,
-              orbit: 0.05, orbit_mids: 0.08, turn_back_chance: 0.3, shot_beats: 16, shot_glide_sec: 2.5, close_chance: 0.35,
-              pitch_min: 0.25, pitch_max: 0.75, dist_min: 2.2, dist_max: 3.2, dist_close: 1.6, zoom_min: 0.7, zoom_max: 1.0, zoom_close: 1.35,
+              orbit: 0.05, orbit_mids: 0.08, turn_back_chance: 0.3, shot_beats: 16, shot_glide_sec: 2.5, close_chance: 0.5,
+              pitch_min: 0.25, pitch_max: 0.75, dist_min: 1.7, dist_max: 2.5, dist_close: 1.25, zoom_min: 0.7, zoom_max: 1.0, zoom_close: 1.35,
+              // Dec 29, 2026 (the owner: "more accurate looking plants and they need to actually grow and die"). `species` 1: five kinds of plant
+              // (daisy, tulip, fern, wheat, dandelion); 0: every plant the first build's. `together` 1: the garden lives together, in rings out
+              // from the crystal, the inner plants `wave` of a life ahead of the outer ones; 0: each at its own age. `dying` 1: a plant wilts,
+              // drops its petals, turns brown, falls and is dust; 0: it only fades and sinks. All three at 0: the garden as it was.
+              species: 1, together: 1, wave: 0.85, dying: 1,
               level_hold: 0.6, level: 1, level_gain: 2.5, level_sec: 2 },
     // settings.json "pipes" (D51, Dec 17, 2026; the owner: pipes that draw themselves and build, in a QRTZ design;
     // scene_pipes.glsl). `pipes` tubes of clear glass grow along a grid (`cell` picture heights a step, up to
@@ -506,21 +618,88 @@ const SETTINGS = {
     // settings.json "supernova" (D84, Dec 28, 2026; the owner: "there needs to be some sort of an epic drop scene"; scene_supernova.glsl).
     // See its _comment for every number. The flight's speeds are in layers of shards a second: `cruise` in the calm drift, `ride`
     // just after a drop (easing to cruise over `ride_bars`), `blast` at the drop itself (gone in `blast_beats`), all reached in `accel_sec`.
-    supernova: { layers: 14, places: 2, layers_light: 8, places_light: 2.5, density: 0.62, shard: 0.3, streak: 1.6, streak_dim: 0.7, hole: 0.45, cruise: 0.7, ride: 2.2, blast: 9, blast_beats: 3, ride_bars: 8, accel_sec: 0.14, bass_surge: 0.5,
+    supernova: { gas: { light: 1, radius: 0.34, collapse: 0.6, breath: 0.1, turn: 0.06, shell: 1, shell_reach: 0.85, shell_grow_beats: 6, shell_fade_beats: 40, shell_width: 0.12,
+                        pulsar: 0.9, pulsar_turn: 0.25, pulsar_width: 0.09, pulsar_beats: 64, star_back_beats: 16, shard_share: 0.5 },      // Dec 30: the story in glowing gas (settings.json supernova.gas_about)
+                 layers: 14, places: 2, layers_light: 8, places_light: 2.5, density: 0.62, shard: 0.3, streak: 1.6, streak_dim: 0.7, hole: 0.45, cruise: 0.7, ride: 2.2, blast: 9, blast_beats: 3, ride_bars: 8, accel_sec: 0.14, bass_surge: 0.5,
                  charge_bars: 4, charge_pull: 0.9, build_sec: 8, every_bars: 32, enter_bars: 8, roll: 0.05, roll_mids: 0.15, roll_blast: 0.9, lean: 0.07, lean_sec: 23,
                  ring_speed: 0.9, ring_reach: 2.4, ring_width: 0.07, ring: 0.7, lines: 0.3, bloom: 0.25, bloom_rise: 0.7, bloom_beats: 3, picture: 0.5, haze: 0.8, exposure: 1, bend: 0.05, beat: 0.5 },
     // settings.json "funhouse" (D81, Dec 28, 2026; the owner: "a scene based on this that is like fun house mirror pov in a
     // funhouse, with the reflection and objects looking different every time"; scene_funhouse.glsl). See its _comment for
     // what each number does. No key.
-    funhouse: { walk: 8, wide: 1.15, tall: 1.2, mirror_long: 1.6, mirror_share: 0.8, bend: 0.3, bass_bend: 0.5, bow: 0.5, bow_rise: 0.25, melt_sec: 1.5,
+    // settings.json "video" (Dec 30, 2026; the owner: "a scene that allows you to link a video file and it does jump cuts/creative
+    // takes with the video file? look at fringe video art for inspiration"; scene_video.glsl). Its _comment says what each number does.
+    video: { decks: 2, take_beats: [8, 4, 2, 1], take_min_sec: 0.4, jump_share: 0.6, jump_sec: [1.5, 6], zoom: [1, 1.3], photo_zoom: [1.2, 2.4], push_in: 0.012,
+             look_bars: 4, looks: ['cut', 'stutter', 'slit', 'lines', 'echo', 'panes', 'feedback'], cut_share: 0.3, amount_sec: 0.8, amount_quiet: 0.45,
+             ring: { frames: 24, cols: 6, tile: [960, 540], per_sec: 30 },
+             // The director (Dec 30, 2026): settings.json video.director says what each part does. on 0: the cutter as it was (take_beats, look_bars).
+             director: { on: 1, phrase_bars: 4, calm_below: 0.35, high_above: 0.7, punch_step: 1.3, punch_max: 2.2, punch_nudge: 0.2,
+                         moods: { calm: ['hold', 'answer'], mid: ['answer', 'punch', 'cross'], high: ['cross', 'build', 'punch'], drop: ['burst'] },
+                         // `sample`: what the test build shows while Video cuts is marked Experimental there (test_build.experimental): only these
+                         // looks, and these sequences for each mood. Plain cuts and punch-ins on the music's phrases; the wilder looks stay out.
+                         sample: { looks: ['cut'], moods: { calm: ['hold', 'answer'], mid: ['answer', 'punch'], high: ['punch', 'answer'], drop: ['punch'] } },
+                         sequences: {
+                             hold: { looks: ['cut', 'lines'], steps: [['new', 16]] },
+                             answer: { looks: ['cut', 'lines', 'slit'], steps: [['new', 8], ['cross', 8]] },
+                             punch: { looks: ['cut', 'slit'], steps: [['new', 4], ['punch', 4], ['punch', 4], ['punch', 4]] },
+                             cross: { looks: ['cut', 'echo'], steps: [['new', 4], ['cross', 4], ['cross', 2], ['cross', 2], ['cross', 2], ['cross', 2]] },
+                             build: { looks: ['stutter', 'echo'], steps: [['wide', 4], ['punch', 4], ['punch', 2], ['punch', 2], ['punch', 1], ['punch', 1], ['punch', 1], ['punch', 1]] },
+                             burst: { looks: ['panes', 'feedback'], steps: [['new', 4], ['cross', 4], ['cross', 2], ['cross', 2], ['cross', 2], ['cross', 2]] } } },
+             stutter: { back: 9, per_beat: 1 }, slit: { span: 1 }, lines: { count: 96, lift: 0.07, width: 0.45, tint: 0.6, under: 0.5 },
+             echo: { count: 4, fade: 0.78, spread: 0.05, tint: 0.5 }, panes: { cols: [2, 4], rows: [2, 3], gap: 0.004, whole_share: 0.4 },
+             feedback: { stay: 0.9, grow: 0.035, turn: 0.02, hue: 0.06 },
+             behind_dim: 0.35, behind_reach: 0.45, level_hold: 1, level: 1, level_gain: 5, level_sec: 2 },
+    // settings.json "oil" (Dec 30, 2026; the owner: "can you build a scene that it like oil painting? think for example the last supper
+    // (movie) intro but in a oil paint, thick, textured"): a living painting. settings.json oil_about says what each part does.
+    // A brush: [its cell's size in picture heights, a stroke's length and width as shares of the cell, how thick it lays paint,
+    // where (-1 off the crystal, 0 anywhere, 1 on the crystal, 2 the crystal's highlights), its speed with the music, its own pace in turns a second whatever
+    // the music does]. Nine at most, the broadest first.
+    oil: { canvas_height: 720,
+           brushes: [[0.42, 0.74, 0.3, 0.7, -1, 0.3, 0], [0.3, 0.76, 0.28, 0.65, -1, 0.45, 0], [0.2, 0.78, 0.24, 0.55, -1, 0.8, 0], [0.13, 0.78, 0.22, 0.5, -1, 1, 0], [0.085, 0.8, 0.2, 0.45, -1, 1.3, 0.1],
+                     [0.1, 0.8, 0.26, 0.75, 1, 2.5, 0.7], [0.065, 0.8, 0.26, 0.8, 1, 3.5, 1.1], [0.042, 0.8, 0.28, 0.85, 1, 4.5, 1.5], [0.03, 0.7, 0.4, 1, 2, 5, 2]],
+           turns_per_sec: 0.1, energy: 0.12, beat: 0.5, hit_drift: 0.25, hit_span: 0.25, beat_rise_sec: 0.06, beat_fall_sec: 0.25,
+           drop_turns: 1, drop_sec: 0.9, drop_mend_below: 0.15, drop_refine_turns: 1.2, drop_refine_sec: 2.5, lay_in_sec: 2.5, lay_in_turns: 1.6, fresh_after_sec: 1.5,
+           draw_share: 0.1, dry: 0.55, drag: 0.35, bristles: 9, flow_scale: 1.1, flow_turns: 1.2, flow_drift: 0.02, contour: 0.85, swirl: 0.85, swirl_reach: 0.7,
+           rich: 1.18, vary: 0.14, gather: 0.55, highlight: 0.72, ground: [0.2, 0.13, 0.09], ground_palette: 0.25, under: 0.7,
+           subject: { zoom: [1.02, 1.1], shot_sec: 18, glide_sec: 6 }, view: { zoom: [1, 1.3], shot_sec: 14, glide_sec: 5, on_drop: 1 },
+           relief: 0.006, model: 0.6, valley: 0.5, light_deg: 150, light_swing_deg: 35, light_sec: 47, light_height: 0.42,
+           gloss: 0.45, gloss_tight: 26, gloss_thick: 0.6, light_warm: 0.6, weave: 120, weave_depth: 0.0006, weave_under: 0.12, vignette: 0.16,
+           level_hold: 1, level: 1, level_gain: 5, level_sec: 2 },
+    funhouse: { walk: 8, wide: 1.15, tall: 1.2, mirror_long: 1.6, mirror_share: 0.8, bend: 0.42, bass_bend: 0.7, bow: 0.5, bow_rise: 0.25, melt_sec: 1.5,
                 crystal_ahead: 2.1, crystal_size: 1.2, crystal_frame: 0.95, look: 0.3, look_sec: 14, aside: 0.3, tip: 0.05, roll: 0.04, lens: 1.3,
-                haze: 0.05, floor_gloss: 0.5, lamps: 1.0, lamp_size: 0.12, neon: 1.2, mirror_keep: 0.88, tiles: 4, exposure: 2.4, samples: 4 },
+                haze: 0.05, floor_gloss: 0.5, lamps: 1.35, lamp_size: 0.12, neon: 1.2, mirror_keep: 0.88, tiles: 4, exposure: 2.8, samples: 4,
+                bulbs: { light: 1.5, pitch: 0.075, size: 0.3, per_beat: 2, run_share: 0.45 },     // Dec 30: the carnival (settings.json funhouse.carnival_about); light 0: none
+                // The maze (Dec 29, 2026; the owner: "I want to feel like you are getting lost/trapped inside the funhouse, like a maze");
+                // settings.json funhouse.maze says what each number does. `on: 0`: the straight hall, as it was.
+                maze: { on: 1, size: 32, cell: 2.4, loops: 0.12, branchy: 0.35, crystal_size: 0.85, bounces: 5, bounces_light: 3, haze: 0.085, aside: 0.5, look: 0.5, turn_sec: 0.35, gem_sec: 0.3,
+                        stop_at: 0.55, gem_reach: 1.15, dead_end_gap_sec: 20, trapped_sec: 2.6, trapped_look: 0.9, door_chance: 0.5, door_sec: 1.8, turn_round_sec: 1.8 } },
     // settings.json "shadows" (D56, Dec 22, 2026; the owner: slightly opaque glass with people's shadows dancing behind it,
     // shifting forms; scene_shadows.glsl). See its _comment for what each number does. No key.
-    shadows: { dancers: 5, size: 0.6, speed: 0.9, mids_speed: 1.3, bounce: 0.06, arms: 0.3, arms_energy: 0.5, form_sec: 16, forms: 1, drop_jump: 1, blur_near: 0.006, blur_far: 0.06, dark: 0.92, ribs: 0.5, rib_count: 34, grain: 0.3, picture: 0.55, glow: 1, press: 1, sheen: 1, split: 0.045, floor: 0.45, floor_dark: 0.4, beams: 0.6, mirror: 0.45,
+    shadows: { dancers: 5, size: 0.62, speed: 0.9, mids_speed: 1.3, bounce: 0.06, arms: 0.3, arms_energy: 0.5, form_sec: 16, forms: 1, drop_jump: 1, blur_near: 0.005, blur_far: 0.03, dark: 0.94, ribs: 0.22, rib_count: 34, grain: 0.3, picture: 0.85, glow: 0.7, press: 1, sheen: 1, split: 0.03, floor: 0.45, floor_dark: 0.4, beams: 0.6, mirror: 0.45,
+               // The rework (Dec 29, 2026; the owner: "shadow dancers looks bad, this needs a full rework"); settings.json shadows.rework_about says
+               // what each number does. `rework: 0` with size 0.6, blur_near 0.006, blur_far 0.06, dark 0.92, ribs 0.5, picture 0.55, glow 1, split 0.045: the scene as it was.
+               rework: 1, backdrop_blur: 0.04, backdrop_gain: 1.3, edge_light: 0.35, rib_near: 0.15,
+               lamp: { swing: 0.45, swing_beats: 16, height: 0.22, push: 0.8, push_sec: 0.12, glow: 0.6, size: 0.12 },      // Dec 30: settings.json shadows.lamp_about; swing, push, glow 0: as before
+               dance: { moves: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9], phrase_beats: 8, unison: 0.3, smooth_sec: 0.08, change_ease_sec: 0.3, reach: 1, calm_below: 0.45, hand_every_sec: 45, hand_sec: 3.5, change_sec: 40, change_len_sec: 2.4, depth_round_sec: 70 },
                level_hold: 1, level: 1, level_gain: 2.5, level_sec: 2 },
     // settings.json "fibre" (D71, Dec 27, 2026): Fibre optics, in the Glass pipes scene's place (scene_fibre.glsl). See its _comment.
     fibre: { trunks: 11, reach: 0.7, fork: 0.5, bend: 0.8, droop: 1, sway: 0.1, width: 0.003, strand: 0.2, pulses: 2, pulse_len: 0.3, pulse: 1.5, glow: 0.35, tip: 1.1, tip_size: 0.012, from_picture: 0.6, back: 0.28, fog: 0.7, star: 0.5, zoom_drift: 0.07, zoom_drift_sec: 23, camera_dist: 3.2, speed: 0.15, energy_speed: 0.2, beat_push: 0.1, glide_sec: 0.25, spin: 0.12, mids_spin: 0.25, spread_sec: 0.3, shot_beats: 32, shot_glide_sec: 2.2, zoom_min: 0.6, zoom_max: 1.45, pitch_max: 1.0, roll_max: 0.3, pan_max: 0.14, close_chance: 0.4, level_hold: 0.6, level: 1, level_gain: 2.5, level_sec: 2,
+             // The circuit (Dec 30, 2026; the owner: "fiber optics needs to be closer to garden. in how it grows and moves. lets change it
+             // to follow the wire as it grows into a complex circuit network"); settings.json fibre.circuit says what each number does.
+             // on 0: the bundle of strands with its ride, as it was.
+             circuit: { on: 1, cell: 0.1, window: 40, lead_points: 12000, branch_points: 1400, dots: 1, enter_keep: 6,
+                        beat_step: 1, idle_after_sec: 2, idle_steps_per_sec: 1.5, drop_steps: 6, grow_sec: 0.14,
+                        turn_chance: 0.45, bend_every: [10, 22], step_cells: [2, 4], lanes: 0.22,
+                        hit_drift: 0.25, hit_span: 0.25, flex_rise_sec: 0.06, flex_fall_sec: 0.22, flex_lag_sec: 0.08, lift: 0.9,
+                        signal: 1.6, signal_speed: 0.12, signal_energy: 0.2, signal_beat: 0.08, signal_glide_sec: 0.25,
+                        lead: 1, wires: 0.8, pads: 0.9, lamps: 1, point: 0.006, blur: 0.35, bokeh: 2, bokeh_keep: 0.45, front: 0.8,
+                        tone: 1.5, tone_white: 0.12, air: 0.16, air_reach: 0.6, back: 0.45, color_speed: 0.01, color_mids: 0.03,
+                        shot_beats: 16, shot_glide_sec: 2.6, orbit: 0.06, orbit_mids: 0.08, turn_back_chance: 0.3, cam_follow_sec: 0.35, back_sec: 1.5,
+                        close: { pitch: [0.3, 0.6], dist: [1.1, 1.7], lens: 1.3, look_back: 0 }, wide: { pitch: [0.75, 1.2], dist: [4, 6.5], lens: 1.5, look_back: 0.3 },
+                        crystal_size: 0.55, crystal_min: 0.42, crystal_lift: 0.16 },
+             // The ride (Dec 29, 2026; the owner: "the camera needs to follow one of the cables growing until it leads to a massive
+             // fiber optic tree"); settings.json fibre.ride says what each number does. `on: 0`: the scene as it was.
+             ride: { on: 1, every_bars: 24, draw_bars: 2, lead_bars: 6, bloom_bars: 3, beat_share: 0.35, far: 3.6, wind: 0.55, wind_up: 0.3, side: 0.4,
+                     zoom: 2.0, follow_sec: 1.0, tree_big: 1.35, wide: 0.62, settle_bars: 8 },
              // The spray (Dec 28, 2026): Fibre optics as real strands; settings.json fibre.spray says what each number does.
              spray: { on: 1, strands: 900, segs: 22, motes: 500, cables: 0.03, fine: 0.0011, tip_size: 0.0065, tip: 1.8, mote: 0.9, strand: 0.1, pulse: 1.1, hot: 0.35, front: 0.55, tone: 1.1, tone_white: 0.12, from_picture: 0.35, air: 0.1, bands: 2, color_speed: 0.02, color_mids: 0.06, blur: 1.0, bokeh: 5, bokeh_keep: 0.45, focus_range: 0.3, close_dolly: 0.35, flat_pitch: 0.4, kick_bow: 0.16, kick_long: 0.05, wind: 0.07, hit_drift: 0.25, hit_span: 0.25, flex_rise_sec: 0.06, flex_fall_sec: 0.22, flex_lag_sec: 0.07, burst_rise_sec: 0.12, burst_fall_sec: 1.4, form_bars: 8, form_sec: 5,
                       forms: { lamp: { cone: 0.85, flat: 0, long: 1.0, droop: 1.0, curl: 0, wave: 0.02, sweep: 0, tuck: 0 },
@@ -585,9 +764,20 @@ const SETTINGS = {
     // kind every `kind_beats`, and part into more or run together every `layout_beats` (back to one `alone` of the time). moods: half width, height up and down, tilt, slant of the
     // upper and lower lid, how pointed, brow (over 0 lowered), iris size. kinds: pupil, swirl, rings, colour, 1 for anime, its style
     // (0 glossy, in ink: 1 rings, 2 black, 3 strokes, 4 a dot; these take one of `ink_moods`). A tenth number in a mood: lids cut straight. layouts: x, y, size.
+    // Animal eyes (the owner, Dec 29, 2026: "can we add some more eyes to the doodle eyes? like some animal eyes in the same style"): a kind whose seventh entry names one of `beasts` is that
+    // animal's eye, taken `beast_share` of the times the kind changes (0: none, the eyes as they were). Each beast: `iris` times as big an iris (it fills the opening), `pupil` times the pupil,
+    // its `coat` round the lids (0 none, 1 fur, 2 feathers, 3 scales, 4 spotted skin), its iris `pattern` (0 the usual strokes, 1 a net of veins, 2 facets, 3 rings of scales) and the `moods`
+    // it keeps to `beast_mood` of the time (from `moods` or from `beast_moods`, which only the animals take). Pupils 9 to 12 are theirs: a frog's lozenge, an octopus's bar, a cuttlefish's W, a keyhole.
     // The light mirrored in the eyes goes round above them in `lamp_sec` and changes form every `lamp_beats`.
-    doodle: { zoom: 1.36, breathe: 0.03, flow_sec: 70, flow_mids: 1, sway: 0.009, sway_mids: 0.016, twist: 0.1, twist_bass: 0.2, ring_speed: 1.15, ring_push: 0.055, ink: 0.85, tint: 0.3, pupil: 0.4, pupil_bass: 0.2, open: 0.94, blink_sec: 6, look_beats: 4, little_awake: 0.45, little_music: 0.55, hand_hold: 0.25, crystal_size: 2.3, picture: 1, picture_page: 0.3, picture_ring: 0.2, picture_clear: 0, pump: 0.35, band_push: 0.05, hit: 2.4, eye_bass: 0.07, eye_rock: 0.03, morph_music: 0.8, risers: 3, rise_beats: 32, rise_size: 0.17, rise_wait: 24, rise_pulse: 0.1, ring_beats: 2, drop_ring: 2.2, drop_pump: 1.2, drop_twist: 0.5, dive_sec: 13, dive_bars: 64, dive_chain: 4, dive_chain_sec: 8, drop_dives: 1, dive_turns: 1, dive_counter: 2, dive_twist: 0.5, dive_weave: 0.05, dive_bass: 0.2, dive_small: 0.55, land_ring: 1.6, land_blow: 0.5, crystal_gone: 0.09, crystal_fly: 2.5, level_hold: 1, level: 1, level_gain: 1.8, level_sec: 2, page_rows: 1440, page_sharp: 1.4, page_rows_min: 360, hidden_ink: 1, doodles: 1, weed: 0.12, weed_mids: 0.4, crawl: 0.14, crawl_rock: 0.1, crawl_wriggle: 0.2, crawl_speed: 1.5, crawl_still: 0.5, crawl_mids: 0.6, react_swell: 0.2, react_hop: 0.13, beat_hop: 0.1, react_wriggle: 1.3, beat_hold: 0.08, beat_rise: 0.06, beat_fall: 0.25, react_focus: 0.7, focus_size: 0.3, focus_sec: 9, focus_gain: 1.8, morph_beats: 16, mood_beats: 16, kind_beats: 32, layout_beats: 48, alone: 0.5, lamp_sec: 24, lamp_beats: 12, blink_takes: 0.42,
-        kinds: [[0, 0, 0, 0], [1, 0, 0, 3], [2, 0, 0, 2], [3, 0.4, 0, 1], [4, 0, 0.6, 0], [5, 0, 0, 1], [6, 0.3, 0, 2], [0, 2.2, 0.9, 0], [7, 0, 0, 1, 1, 0], [8, 0, 0, 2, 1, 0], [1, 0, 0, 0, 1, 0], [0, 0, 0, 3, 1, 0], [3, 0, 0, 1, 1, 0], [4, 0, 0, 2, 1, 0], [0, 0, 0, 1, 1, 1], [7, 0, 0, 0, 1, 2], [7, 0, 0, 2, 1, 3], [0, 0, 0, 3, 1, 4]],
+    doodle: { zoom: 1.36, breathe: 0.03, flow_sec: 70, flow_mids: 1, sway: 0.009, sway_mids: 0.016, twist: 0.1, twist_bass: 0.14, ring_speed: 1.15, ring_push: 0.04, ink: 0.85, tint: 0.3, pupil: 0.4, pupil_bass: 0.2, open: 0.94, blink_sec: 6, look_beats: 4, little_awake: 0.45, little_music: 0.55, hand_hold: 0.25, crystal_size: 2.3, picture: 1, picture_page: 0.3, picture_ring: 0.2, picture_clear: 0, pump: 0.26, band_push: 0.036, hit: 2.4, eye_bass: 0.07, eye_rock: 0.03, morph_music: 0.8, risers: 3, rise_beats: 32, rise_size: 0.17, rise_wait: 24, rise_pulse: 0.1, ring_beats: 2, drop_ring: 2.2, drop_pump: 1.2, drop_twist: 0.5, dive_sec: 13, dive_bars: 64, dive_chain: 4, dive_chain_sec: 8, drop_dives: 1, dive_turns: 1, dive_counter: 2, dive_twist: 0.5, dive_weave: 0.05, dive_bass: 0.2, dive_small: 0.55, land_ring: 1.6, land_blow: 0.5, crystal_gone: 0.09, crystal_fly: 2.5, level_hold: 1, level: 1, level_gain: 1.8, level_sec: 2, page_rows: 1440, page_sharp: 1.4, page_rows_min: 360, hidden_ink: 1, doodles: 1, weed: 0.12, weed_mids: 0.28, crawl: 0.1, crawl_rock: 0.07, crawl_wriggle: 0.14, crawl_speed: 1.25, crawl_still: 0.5, crawl_mids: 0.4, react_swell: 0.13, react_hop: 0.085, beat_hop: 0.065, react_wriggle: 0.9, beat_hold: 0.08, beat_rise: 0.06, beat_fall: 0.25, react_focus: 0.7, focus_size: 0.3, focus_sec: 9, focus_gain: 1.8, morph_beats: 16, mood_beats: 16, kind_beats: 32, layout_beats: 48, alone: 0.5, lamp_sec: 24, lamp_beats: 12, blink_takes: 0.42,
+        kinds: [[0, 0, 0, 0], [1, 0, 0, 3], [2, 0, 0, 2], [3, 0.4, 0, 1], [4, 0, 0.6, 0], [5, 0, 0, 1], [6, 0.3, 0, 2], [0, 2.2, 0.9, 0], [7, 0, 0, 1, 1, 0], [8, 0, 0, 2, 1, 0], [1, 0, 0, 0, 1, 0], [0, 0, 0, 3, 1, 0], [3, 0, 0, 1, 1, 0], [4, 0, 0, 2, 1, 0], [0, 0, 0, 1, 1, 1], [7, 0, 0, 0, 1, 2], [7, 0, 0, 2, 1, 3], [0, 0, 0, 3, 1, 4],
+                [1, 0, 0, 2, 0, 0, 'cat'], [0, 0, 0.5, 1, 0, 0, 'owl'], [0, 0.4, 0, 3, 0, 0, 'eagle'], [2, 0, 0, 3, 0, 0, 'goat'], [1, 0, 0, 1, 0, 0, 'snake'], [12, 0, 0, 2, 0, 0, 'vine'], [5, 0, 0, 2, 0, 0, 'gecko'], [9, 0, 0, 1, 0, 0, 'frog'], [10, 0, 0, 3, 0, 0, 'octopus'], [11, 0, 0, 2, 0, 0, 'cuttlefish'], [0, 0, 0, 2, 0, 0, 'chameleon'], [0, 0, 0, 1, 0, 0, 'fly']],
+        beast_share: 0.3, beast_mood: 0.85,
+        beasts: { cat: { iris: 2.1, pupil: 0.55, coat: 1, pattern: 0, moods: ['cat', 'sly', 'squint'] }, owl: { iris: 1.3, pupil: 1.2, coat: 2, pattern: 0, moods: ['owl'] }, eagle: { iris: 1.9, pupil: 0.6, coat: 2, pattern: 0, moods: ['scowl', 'sharp'] },
+                  goat: { iris: 2.0, pupil: 0.85, coat: 1, pattern: 0, moods: ['oblong', 'sleepy'] }, snake: { iris: 2.2, pupil: 0.5, coat: 3, pattern: 1, moods: ['hooded', 'scowl'] }, vine: { iris: 2.0, pupil: 0.6, coat: 3, pattern: 1, moods: ['hooded', 'oblong'] },
+                  gecko: { iris: 1.5, pupil: 1.0, coat: 3, pattern: 1, moods: ['owl'] }, frog: { iris: 1.45, pupil: 0.85, coat: 4, pattern: 1, moods: ['owl', 'dome'] }, octopus: { iris: 2.0, pupil: 0.85, coat: 4, pattern: 0, moods: ['oblong', 'sleepy'] },
+                  cuttlefish: { iris: 2.0, pupil: 1.0, coat: 4, pattern: 0, moods: ['oblong', 'hooded'] }, chameleon: { iris: 1.55, pupil: 0.4, coat: 3, pattern: 3, moods: ['owl'] }, fly: { iris: 1.6, pupil: 0.45, coat: 0, pattern: 2, moods: ['owl', 'dome'] } },
+        beast_moods: { oblong: [0.58, 0.2, 0.19, 0, 0, 0, 0.45, 0, 1], hooded: [0.52, 0.17, 0.24, -0.03, -0.25, 0, 0.6, 0, 1] },
         ink_moods: ['blade', 'heavy', 'block', 'dome', 'scowl', 'sly'], anime_real: 1, anime_looks: [0, 1, 2, 3, 4, 5], anime_mood: 0.8, anime_moods: ['doe', 'gentle', 'cat', 'dreamy', 'wide', 'smile'], techniques: [0, 1, 2, 3, 4], technique_change: 0.7,
         moods: { calm: [0.52, 0.285, 0.285, 0, 0, 0, 1.12, 0, 1], scowl: [0.55, 0.2, 0.22, -0.12, -0.75, 0.1, 0.8, 0.95, 0.95], wide: [0.46, 0.37, 0.36, 0, 0, 0, 0.62, -0.75, 0.82], squint: [0.56, 0.13, 0.12, -0.05, -0.25, 0, 0.75, 0.55, 0.95], sly: [0.6, 0.21, 0.13, 0.16, 0.45, 0.3, 1.0, 0.35, 1.0], sleepy: [0.52, 0.12, 0.27, 0, 0.1, 0, 0.55, -0.35, 1.05], smile: [0.52, 0.3, 0.05, 0, 0, 0, 0.95, -0.45, 1.0], sad: [0.5, 0.24, 0.25, 0.14, 0.6, -0.1, 0.95, 0.5, 1.05], owl: [0.36, 0.36, 0.36, 0, 0, 0, 0.5, 0, 1.35], tall: [0.27, 0.46, 0.46, 0, 0, 0, 0.95, 0, 0.95], sharp: [0.66, 0.19, 0.17, 0.1, -0.35, -0.35, 1.5, 0.7, 0.85], blade: [0.58, 0.16, 0.14, -0.04, -0.38, 0.1, 0.9, 0.6, 1.0, 1], heavy: [0.56, 0.10, 0.17, 0, 0.14, 0, 0.8, 0, 1.0, 0.9], block: [0.40, 0.23, 0.22, 0, -0.12, 0, 0.4, 0.3, 1.05, 1], dome: [0.34, 0.42, 0.20, 0, 0, 0, 0.45, 0, 0.9, 0],
                  doe: [0.46, 0.31, 0.29, 0, 0.05, 0, 0.6, -0.5, 1.2], gentle: [0.5, 0.31, 0.27, 0.06, 0.3, -0.05, 0.7, -0.4, 1.15], cat: [0.56, 0.27, 0.22, -0.1, -0.3, 0.15, 0.85, 0.1, 1.05], dreamy: [0.5, 0.2, 0.27, 0, 0.12, 0, 0.6, -0.3, 1.2] },
@@ -641,6 +831,7 @@ const SETTINGS = {
               // crosses the crystal's face. A drop blows the figure open by `drop_open` of its size, with the pieces
               // (`drop_pull`: pulled in through the crystal instead, 0.92 before, which made a white knot on top of them).
               clear: 0.24, both_sides: 1, glass: 0.9, glass_lens: 1.8, face: 0.45, drop_open: 0.45, drop_pull: 0,
+              build: { pull: 0.5, spin: 0.9, cam: 0.14, throw: 0.8, cam_back: 0.1, throw_sec: 1.8, charge_bars: 4, build_sec: 8, every_bars: 16, breath_bars: 2, breath: 0.6 },   // Dec 30: settings.json vortex.build_about; pull, throw, spin 0: as before
               // Dec 28, 2026, later (the owner: "I don't like how the scene is interacting with the music in most of the parts").
               // It stepped the same 0.045 of a turn on every beat, loud or quiet, like a clock (`step_turns`, now 0.01), and the
               // bass pumped the whole figure by `bass_widen` 0.3 (now 0.1, and by each kick). Now it flows without stopping, at the music's
@@ -653,7 +844,18 @@ const SETTINGS = {
               // `drive_rise_sec`, `drive_fall_sec`: how soon the vortex picks up when the kick drum comes in, and slows when it stops.
               pace_quiet: 0.02, pace_loud: 0.06, kick_surge: 0.12, kick_wind: 0.035, wind_rise_sec: 0.05, wind_fall_sec: 0.12,
               hit_drift: 0.25, hit_span: 0.25, drive_rise_sec: 0.6, drive_fall_sec: 1.5,
-              cam_push: 0.14, cam_kick: 0.025, cam_sec: 1.5, quiet_below: 0.3, figure_bars_quiet: 4 },
+              cam_push: 0.14, cam_kick: 0.025, cam_sec: 1.5, quiet_below: 0.3, figure_bars_quiet: 4,
+              // Dec 29, 2026 (the owner: "particle vortex needs more interesting particle shapes and different camera angles").
+              // `gems`: `share` of the particles are small shaped things and not dots (0: all dots, as before), `size` dots' sizes
+              // large, of `light`, tumbling `tumble` turns a second. Each set has one of `kinds` (1 a sparkle, 2 a ring, 3 a shard of
+              // crystal, 4 a hexagon, 5 a comet, 6 a crescent) and takes another, by chance, each time it takes a new figure.
+              // The camera has places: it starts at one of `places` and glides to another every `journey_bars` bars and on a drop,
+              // over `journey_glide_bars`. A place changes only the numbers it names: `top` (how far above the figure, 0 to 1),
+              // `side` (how edge-on, 1: as before), `lift` (how much of its height shows), `roll` (radians), `zoom`. `journey: 0`: the view as it was.
+              gems: { share: 0.4, size: 2.6, light: 0.55, tumble: 0.15, kinds: [1, 2, 3, 4, 5, 6] },
+              top: 0, side: 1, lift: 1, roll: 0, zoom: 1, journey: 1, journey_bars: [8, 14], journey_glide_bars: 4,
+              places: [ { name: 'front' }, { name: 'above', top: 0.85, lift: 0.2, zoom: 0.95 }, { name: 'side', side: 0.5, lift: 1.15, zoom: 1.05 },
+                        { name: 'close', zoom: 1.35, roll: -0.2 }, { name: 'lean', roll: 0.6, zoom: 1.15, top: 0.25 }, { name: 'low', side: 0.7, lift: 1.3, roll: -0.35, zoom: 1.1 } ], },
     // settings.json "drip" (D42, rebuilt Dec 19, 2026; the owner: the same quality as the Wheel door; drip_sim.glsl, scene_drip.glsl).
     // Carved marble walls rendered in Blender (`walls`, the next every `wall_bars` bars behind a pouring over everything) and
     // thick glossy paint that really runs down them, worked out `sim_tall` rows high in `sim_steps` steps a frame. It runs `run`,
@@ -959,6 +1161,12 @@ const SETTINGS = {
                 { shape: 'radial', cells: 1, wedges: 10, on_drop: true }, { shape: 'radial', cells: 1.3, wedges: 8, on_drop: true }, { shape: 'radial', cells: 0.8, wedges: 12, on_drop: true }],
         bars_per_look: 16, look_fade_bars: 4, drop_look_bars: 8, line_width: 0.03, line_dark: 0.35,
         lines_every_bars: 8, lines_off_chance: 0.35, lines_fade_bars: 4,
+        // The lines' styles (Dec 30, 2026; the owner: "grids lines to change to different line styles and move as well"). Every
+        // lines_every_bars the lines take another of `line_styles` (solid: the plain dark line, as it was; dashes that march; beads of
+        // light; neon with a pulse running along it; rails with sleepers; a wave), crossing over in lines_fade_bars. All but solid
+        // travel along the tiles' edges, `line_speed` tiles a second in quiet music and `line_speed_music` more in busy music.
+        // line_style_dark: how dark the travelling styles are, as a multiple of line_dark; line_light: the light the lit styles add.
+        line_styles: ['solid', 'dashes', 'beads', 'neon', 'rails', 'wave'], line_speed: 0.25, line_speed_music: 0.9, line_style_dark: 2, line_light: 0.9,
         // A kaleidoscope look (any look with wedges) shows one thin slice of the crystal all over the
         // picture, so whatever moves in that slice changed the whole picture's brightness at once.
         // `level_hold` (0 to 1): how far such a look is held to a steady brightness; `level`: that
@@ -974,6 +1182,17 @@ const SETTINGS = {
         // glass_rim: the bevelled rim's width, in tiles; glass_light: how strongly its sides are lit and shaded (0: flat tiles, as they were);
         // glass_rich: colour push (1 leaves it); glass_lift: lift of the picture's dark parts (1 leaves it, 0 switches both off).
         cam_lean: 0.72, cam_lean_min: 0.14, cam_lean_sec: 46, cam_travel: 0.035, cam_travel_music: 0.08, cam_haze: 1.6, cam_haze_light: 0.12,
+        // The blocks and the camera's places (Dec 30, 2026; settings.json grid.blocks_about). block_tall: how tall the tallest block stands,
+        // in picture heights (0: a flat floor, as before); journey 0: the camera stays as it was.
+        block_tall: 0.2, blocks: { floor: 0.12, gain: 1.7, side: 0.55, steps: 12, rise_sec: 0.12, fall_sec: 0.4 },
+        journey: 1, journey_bars: [8, 16], journey_glide_bars: 4,
+        places: [{ name: 'floor' }, { name: 'top-down', cam_lean: 0.32, cam_lean_min: 0.12, cam_travel: 0.03, block_tall: 0.24 },
+                 { name: 'runway', cam_lean: 1.0, cam_lean_min: 0.86, cam_travel: 0.1, cam_haze: 0.8, cam_haze_light: 0.3 },
+                 { name: 'corridor', cam_lean: 1.12, cam_lean_min: 1.02, cam_travel: 0.16, block_tall: 0.3, cam_haze: 0.6, cam_haze_light: 0.35 }],
+        // The whole crystal at the heart of a kaleidoscope look (Dec 30, 2026; settings.json grid.heart_about). heart: how much of it
+        // shows where the mirrors meet (0: none, as before); heart_size: its size, as a share of its size in the other scenes;
+        // heart_shade: how dark the shade behind it is, 0 to 1; heart_shade_reach: how far the shade reaches, in picture heights.
+        heart: 1, heart_size: 0.8, heart_shade: 0.6, heart_shade_reach: 0.3,
         glass_rim: 0.06, glass_light: 0.6, glass_rich: 1.3, glass_lift: 1.25,
         // tint: where a tile has no crystal in it, it is coloured glass in the look's colours (0: the dim picture, as it was); tint_bands: colour
         // bands across one tile, from its middle; tint_flow: how fast the colours run outward, against the music's flow; tint_light: the glass's brightness.
@@ -1000,7 +1219,11 @@ const SETTINGS = {
     // `jump_percent` is taken at once, a smaller one followed slowly. The beat is heard in four pitch ranges
     // split at `onset_bands_hz`, weighed by `onset_band_weights` (the kick counts most). `bar_weight` is how much
     // a tempo gains from also fitting four beats later (a whole bar).
-    tempo: { audio_bpm_range: [70, 180], evidence_sec: 8, half_time_ratio: 0.7, half_time_hold: 0.1, jump_percent: 4, bar_weight: 0.7,
+    // Dec 30, 2026 (the owner's app read 114, 170, 114, 168 within seconds on one song): `bar_weight` 0.7 -> 3. A dotted or
+    // syncopated kick (a hit every three sixteenths) at 85 or 114 BPM read four thirds of its tempo (114, 152); with the bar
+    // counting this much it reads the tempo or its double. `switch_hold_sec`: a different tempo is taken only once it has been
+    // read steadily this long (0: at once, as before), so music that mixes rhythms no longer flips the number.
+    tempo: { audio_bpm_range: [70, 180], evidence_sec: 8, half_time_ratio: 0.7, half_time_hold: 0.1, jump_percent: 4, bar_weight: 3, switch_hold_sec: 3,
              onset_bands_hz: [150, 800, 3000, 8000], onset_band_weights: [3, 1.5, 1, 1] },
     // settings.json "mood" (D36): the look follows the kind of music. One number, the mood, runs from 0 (slow
     // and loose) to 1 (fast and hard). It comes from the tempo, 0 at `slow_bpm` to 1 at `fast_bpm`, and from how
@@ -1025,7 +1248,7 @@ const SETTINGS = {
         { name: 'grid', min_bpm: 100, max_bpm: 135 }, { name: 'shards', min_bpm: 135, max_bpm: 999 },
         { name: 'mandala', min_bpm: 0, max_bpm: 0 }, { name: 'deck', min_bpm: 0, max_bpm: 0 },
         { name: 'crystal', min_bpm: 0, max_bpm: 0 }, { name: 'particles', min_bpm: 0, max_bpm: 0 },
-        { name: 'prism', min_bpm: 0, max_bpm: 0 }, { name: 'cymatics', min_bpm: 0, max_bpm: 0 }, { name: 'topography', min_bpm: 0, max_bpm: 0 }, { name: 'drip', min_bpm: 0, max_bpm: 0 }, { name: 'liquid', min_bpm: 0, max_bpm: 0 }, { name: 'terrain', min_bpm: 0, max_bpm: 0 }, { name: 'vortex', min_bpm: 0, max_bpm: 0 }, { name: 'city', min_bpm: 0, max_bpm: 0 }, { name: 'door', min_bpm: 0, max_bpm: 0 }, { name: 'pipes', min_bpm: 0, max_bpm: 0 }, { name: 'ink', min_bpm: 0, max_bpm: 0 }, { name: 'doodle', min_bpm: 0, max_bpm: 0 }, { name: 'shadows', min_bpm: 0, max_bpm: 0 }, { name: 'funhouse', min_bpm: 0, max_bpm: 0 }, { name: 'garden', min_bpm: 0, max_bpm: 0 }, { name: 'supernova', min_bpm: 0, max_bpm: 0 },
+        { name: 'prism', min_bpm: 0, max_bpm: 0 }, { name: 'cymatics', min_bpm: 0, max_bpm: 0 }, { name: 'topography', min_bpm: 0, max_bpm: 0 }, { name: 'drip', min_bpm: 0, max_bpm: 0 }, { name: 'liquid', min_bpm: 0, max_bpm: 0 }, { name: 'terrain', min_bpm: 0, max_bpm: 0 }, { name: 'vortex', min_bpm: 0, max_bpm: 0 }, { name: 'city', min_bpm: 0, max_bpm: 0 }, { name: 'door', min_bpm: 0, max_bpm: 0 }, { name: 'pipes', min_bpm: 0, max_bpm: 0 }, { name: 'ink', min_bpm: 0, max_bpm: 0 }, { name: 'doodle', min_bpm: 0, max_bpm: 0 }, { name: 'shadows', min_bpm: 0, max_bpm: 0 }, { name: 'funhouse', min_bpm: 0, max_bpm: 0 }, { name: 'garden', min_bpm: 0, max_bpm: 0 }, { name: 'supernova', min_bpm: 0, max_bpm: 0 }, { name: 'video', min_bpm: 0, max_bpm: 0 }, { name: 'oil', min_bpm: 0, max_bpm: 0 },
     ],
     scene_change: {
         crossfade_bars: 4, change_only_on_bar: true, drop_scenes: ['supernova', 'mandala', 'supernova', 'grid', 'supernova', 'shards'], drop_keeps_held_scene: true,
@@ -1041,8 +1264,8 @@ const SETTINGS = {
             on: true, spread: 0.3, change_bars: [64, 32], leave_distance: 0.45, leave_after_bars: 16, out: [],
             // `start_out`: scenes that are new and not yet checked by the owner. They start unticked under Auto's scenes,
             // on every computer, until someone ticks them there (Dec 17, 2026).
-            start_out: ['topography', 'drip', 'liquid', 'terrain', 'vortex', 'city', 'door', 'pipes', 'ink', 'doodle', 'shadows', 'funhouse', 'garden', 'supernova'],
-            homes: { organic: 0.1, flow: 0.2, cymatics: 0.3, particles: 0.4, prism: 0.45, crystal: 0.5, deck: 0.55, grid: 0.6, mandala: 0.8, shards: 0.9, topography: 0.35, drip: 0.25, liquid: 0.3, terrain: 0.65, vortex: 0.7, city: 0.75, door: 0.5, pipes: 0.45, ink: 0.4, doodle: 0.6, shadows: 0.5, funhouse: 0.65, garden: 0.3, supernova: 0.85 },
+            start_out: ['topography', 'drip', 'liquid', 'terrain', 'vortex', 'city', 'door', 'pipes', 'ink', 'doodle', 'shadows', 'funhouse', 'garden', 'supernova', 'video', 'oil'],
+            homes: { organic: 0.1, flow: 0.2, cymatics: 0.3, particles: 0.4, prism: 0.45, crystal: 0.5, deck: 0.55, grid: 0.6, mandala: 0.8, shards: 0.9, topography: 0.35, drip: 0.25, liquid: 0.3, terrain: 0.65, vortex: 0.7, city: 0.75, door: 0.5, pipes: 0.45, ink: 0.4, doodle: 0.6, shadows: 0.5, funhouse: 0.65, garden: 0.3, supernova: 0.85, video: 0.5, oil: 0.25 },
         },
     },
     mandala: {
@@ -1093,8 +1316,49 @@ const SETTINGS = {
             ripples: { rings: 9, split: 0.35, glint: 0.5, bend: ['bass', 0.014, 0.032], travel: ['flow', 0.3, 'wrap'] },
         },
     },
+    // settings.json "test_build" (Dec 30, 2026; T2 and T3 in PLAN.md; the owner: "I don't want to release in a half asssed state").
+    // on 1: only the scenes in `scenes` are offered: the others get no button, no key, no turn under Auto and no turn on a drop.
+    // Nothing is deleted: QRTZ > Show the scenes still in the works (the app) or ?scenes=all on the page's address brings them back
+    // on that computer. `experimental`: scenes marked Experimental in the panel, which show a small sample of themselves (Video cuts:
+    // video.director.sample). `auto_out`: scenes that start unticked under Auto's scenes on a new computer.
+    test_build: { on: 1, scenes: ['doodle', 'door', 'ink', 'mandala', 'video', 'garden', 'grid', 'pipes', 'flow', 'organic', 'drip', 'deck'], experimental: ['video'], auto_out: ['video'] },
+
+    // settings.json "speed_test" (Dec 30, 2026): the Speed test (speedtest.js; QRTZ > Speed test... in the app, ?speedtest=1 on
+    // the website). Each scene is shown `settle_sec` then timed over `seconds` with `samples` frames, a drop half way when `drop` is 1,
+    // at `size` whatever the window's size. A scene gets `start_wait_sec` to come on screen. `baseline_fps` and `smooth_fps` are the
+    // lines for the verdicts. `light_step`: 0 full quality, 1 and up the light setting held at that step of lite.steps. `near_screen`:
+    // a scene the screen showed at under this share of the screen's own rate is reported at the rate it was shown. `second_look`: 1 times
+    // the scenes that fell under baseline_fps once more with the light setting at its lightest step, and reports both.
+    speed_test: { seconds: 4, settle_sec: 1.5, samples: 24, start_wait_sec: 90, baseline_fps: 30, smooth_fps: 60, drop: 1, size: [1920, 1080], light_step: 0, near_screen: 0.92, second_look: 1 },
 };
 
+// The test build (settings.json "test_build"; T2 in PLAN.md): the scenes that are not on its list are taken out of the
+// lists the page works from, here, before anything reads them, so no button, key, Auto turn or drop turn can reach
+// them. `on`: some scenes are hidden; `hidden`: their names; `experimental(name)`: that scene shows its sample.
+// The others come back with ?scenes=all on the address, or once this computer has been told to show them
+// (qrtz.all_scenes, which QRTZ > Show the scenes still in the works sets); ?scenes=short gives the short list whatever was remembered.
+const TEST_BUILD = (() => {
+    const tb = SETTINGS.test_build || {}, list = tb.scenes || [];
+    let all = !(tb.on > 0) || !list.length;
+    try { if (localStorage.getItem('qrtz.all_scenes') === '1') all = true; } catch (e) { /* no storage: the short list */ }
+    try { const asked = /[?&]scenes=(all|short)\b/.exec(location.search); if (asked) all = asked[1] === 'all' || !list.length; } catch (e) { /* no address */ }
+    const hidden = all ? [] : SETTINGS.bpm_bands.map((b) => b.name).filter((n) => !list.includes(n));
+    if (hidden.length) {
+        const keep = (n) => !hidden.includes(n), change = SETTINGS.scene_change, rot = change.rotation;
+        SETTINGS.bpm_bands = SETTINGS.bpm_bands.filter((b) => keep(b.name));
+        change.drop_scenes = change.drop_scenes.filter(keep);
+        for (const n of Object.keys(rot.homes)) if (!keep(n)) delete rot.homes[n];
+        rot.start_out = (tb.auto_out || []).filter(keep);
+        SETTINGS.look.scenes = SETTINGS.look.scenes.filter(keep);
+        for (const part of (SETTINGS.night && SETTINGS.night.parts) || []) {
+            if (Array.isArray(part.scenes)) { const left = part.scenes.filter(keep); part.scenes = left.length ? left : 'auto'; }
+        }
+    }
+    return { on: hidden.length > 0, hidden, experimental: (name) => hidden.length > 0 && (tb.experimental || []).includes(name) };
+})();
+
+// The Grid's line styles, in the shader's order (scenes.js MANDALA, lineStyle).
+const LINE_STYLES = ['solid', 'dashes', 'beads', 'neon', 'rails', 'wave'];
 const SHAPE_NUMBERS = { brilliant: 0, quartz: 1, octahedron: 2, emerald: 3, disco: 4, layers: 8, eyeball: 10, model: 11, cluster: 11, skull: 11, ball: 12 };
 const STRUCTURE_SHAPES = ['eyeball', 'model', 'cluster', 'skull'];  // drawn by the structure shader, not the gem one
 const BANDS = ['bass', 'mids', 'treble'];
@@ -1150,10 +1414,10 @@ function lively(color, saturation, contrast) {
 
 class AutoGain {
     constructor() { this.peak = 0; this.gain = 1; }
-    update(dt, level, cfg) {
+    update(dt, level, cfg, most) {
         const decay = Math.pow(0.5, dt / cfg.halflife_sec);
         this.peak = Math.max(this.peak * decay, level, cfg.floor);
-        const wanted = Math.min(Math.max(cfg.target / this.peak, 1), cfg.max);
+        const wanted = Math.min(Math.max(cfg.target / this.peak, 1), most || cfg.max);
         if (wanted < this.gain) this.gain = wanted;
         else this.gain = follow(this.gain, wanted, dt, cfg.rise_sec);
         return this.gain;
@@ -1378,7 +1642,7 @@ class BeatTracker {
         if (bestLag * 2 <= maxLag + 1) {
             const slow = nearPeak(bestLag * 2);
             if (score(bestLag) < (cfg.half_time_ratio + sticks(slow) - sticks(bestLag)) * score(slow)) bestLag = Math.min(slow, maxLag);
-        } else if (bestLag / 2 >= minLag - 1) {
+        } else if (bestLag / 2 >= minLag) {  // the double has to lie inside the range: a 91 to 94 BPM song used to read 182 to 188
             const fast = nearPeak(Math.round(bestLag / 2));
             if (score(fast) >= (cfg.half_time_ratio + sticks(bestLag) - sticks(fast)) * score(bestLag)) bestLag = Math.max(fast, minLag);
         }
@@ -1402,6 +1666,9 @@ class BeatTracker {
         // before that it is often a wrong one.
         if (this.agree >= 2 && (this.locked || four > 0)) {
             const small = Math.abs(bpm / this.bpm - 1) * 100 < cfg.jump_percent;
+            // Dec 30, 2026: music that mixes rhythms made the reading flip every few seconds (the owner's app: 114, 170, 114, 168).
+            // A different tempo is now taken only once it has been read steadily for `switch_hold_sec` (two readings a second).
+            if (this.locked && !small && this.agree < Math.round((cfg.switch_hold_sec || 0) * 2)) return;
             this.bpm = this.locked && small ? follow(this.bpm, bpm, 1, 2) : bpm;
             this.locked = true;
             this.align(60 * ONSET_RATE / this.bpm);  // the tempo the beat runs at
@@ -1535,9 +1802,18 @@ class Sound {
     // dropsSec lists drops marked by hand, in seconds into the track. With marks, they are the
     // track's drops and the detector stays off (the Drop button still works).
     async playUrl(url, dropsSec = []) {
-        this.ensure(); this.disconnect();
-        this.setMarkedDrops(dropsSec);
+        this.ensure();
         const element = new Audio(url);
+        // The file is tried before the track that is playing is let go (Dec 30, 2026): one that cannot be played leaves the
+        // music on. Before, the playing track was dropped first, and Play then failed on the broken one.
+        await new Promise((resolve, reject) => {
+            if (element.readyState >= 2) { resolve(); return; }
+            const wait = setTimeout(() => reject(new Error('it did not load')), (SETTINGS.audio.open_wait_sec || 20) * 1000);
+            element.addEventListener('canplay', () => { clearTimeout(wait); resolve(); }, { once: true });
+            element.addEventListener('error', () => { clearTimeout(wait); reject(new Error('this file is not sound that can be played here')); }, { once: true });
+        });
+        this.disconnect();
+        this.setMarkedDrops(dropsSec);
         // Played once: at the end it stops and goes back to the start, as Stop does, and Play starts it again.
         element.loop = false;
         element.addEventListener('ended', () => { element.currentTime = 0; if (this.onEnded) this.onEnded(); });
@@ -1665,7 +1941,7 @@ class Sound {
         const mix = Math.sqrt(raw.bass * raw.bass + raw.mids * raw.mids + raw.treble * raw.treble);
         const db = 20 * Math.log10(Math.max(mix, 1e-9));
         this.meter = smoothStep(this.meter || 0, Math.min(Math.max((db - cfg.meter_floor_db) / -cfg.meter_floor_db, 0), 1), dt, cfg.meter_attack_sec, cfg.meter_release_sec);
-        const gain = this.autoGain.update(dt, raw.bass + raw.mids + raw.treble, cfg.auto_gain);
+        const gain = this.autoGain.update(dt, raw.bass + raw.mids + raw.treble, cfg.auto_gain, this.kind === 'microphone' ? cfg.auto_gain.max : cfg.auto_gain.max_clean);
         // bandLevels are the levels as measured, which the drop detector reads; `levels`, which
         // everything else reads, are those scaled by the Intensity, Bass, Mids and Treble sliders.
         const ctl = this.controls || { intensity: 1, bass: 1, mids: 1, treble: 1 };
@@ -1889,6 +2165,11 @@ class CrystalMotion {
         this.dropWasUp = false; this.bassFollower = new LevelFollower(); this.loudnessFollower = new LevelFollower();
         this.shapeIndex = 0; this.changeClock = 0; this.changeTime = null; this.shapeSwapped = false; this.jumpTo = null;
         this.held = false; this.sceneNow = null;      // held: the operator picked a crystal, Auto leaves it; sceneNow: the scene showing
+        // readyFor(name): can this crystal be drawn yet? (Dec 30, 2026) The Layers crystal's shader is built in the background after
+        // the page opens, about half a minute in on a strong card and longer on a laptop. Until then its picture is empty, so a
+        // change to it melted the crystal on screen into nothing. Now Auto passes over a crystal that is not ready, and one
+        // picked by hand waits (jumpTo) and comes the moment it is. Unset: every crystal is ready.
+        this.readyFor = null;
         this.bassKick = new KickFollower(); this.whip = 0; this.sparkle = 0;
     }
     get shapeName() { return SETTINGS.crystal.shapes[this.shapeIndex]; }
@@ -1902,14 +2183,17 @@ class CrystalMotion {
     // Auto's crystals (Dec 17, 2026): may Auto bring this crystal up now? Not one unticked in the panel (auto.out),
     // and one named in auto.only_with only in the scenes listed there (the Layers land clashes with many scenes).
     allowed(cfg, name) {
-        const auto = cfg.auto || {}, only = (auto.only_with || {})[name];
+        const auto = cfg.auto || {}, only = (auto.only_with || {})[name], cast = this.sceneNow ? (auto.cast || {})[this.sceneNow] : null;
         if ((auto.out || []).includes(name)) return false;
+        if (cast && cast.length && !cast.includes(name)) return false;
         return !only || !this.sceneNow || only.includes(this.sceneNow);
     }
-    // The next crystal Auto may bring up, after the one showing; the one showing if there is no other.
+    // wanted: the operator picked it, so its shader should be built next (Auto only looks; it must not jump the line ahead of a scene that was asked for).
+    ready(name, wanted = false) { return !this.readyFor || this.readyFor(name, wanted); }
+    // The next crystal Auto may bring up, after the one showing; the one showing if there is no other (or none that is ready).
     nextAuto(cfg) {
         const names = cfg.shapes;
-        for (let i = 1; i <= names.length; i++) { const at = (this.shapeIndex + i) % names.length; if (this.allowed(cfg, names[at])) return at; }
+        for (let i = 1; i <= names.length; i++) { const at = (this.shapeIndex + i) % names.length; if (this.allowed(cfg, names[at]) && this.ready(names[at])) return at; }
         return this.shapeIndex;
     }
     // Auto changes the crystal: not while the operator holds one, and only if there is another to go to.
@@ -1926,8 +2210,10 @@ class CrystalMotion {
         if (!SETTINGS.crystal.shapes.includes(shape)) return false;
         if (this.shapeName === shape && this.changeTime === null) return false;
         this.jumpTo = shape;
-        if (this.changeTime !== null && this.shapeSwapped) this.changeClock = cfg.shape_change_interval_sec;
-        else this.changeShapeNow(cfg);
+        // Past the middle of a change the new pick waits for it to end (shape() starts it then). Until Dec 30, 2026 it was
+        // dropped: the clock trick meant to queue it was undone by autoChange for a crystal held by hand.
+        // A crystal that cannot be drawn yet waits too: shape() starts the change once it is ready.
+        if (!(this.changeTime !== null && this.shapeSwapped) && this.ready(shape, true)) this.changeShapeNow(cfg);
         return true;
     }
     shape(step, cfg) {
@@ -1937,16 +2223,27 @@ class CrystalMotion {
         if (this.changeClock >= (this.changeEvery || cfg.shape_change_interval_sec)) this.autoChange(cfg);
         // A scene came in that the crystal showing doesn't go with: Auto melts it into one that does.
         if (!this.held && this.changeTime === null && !this.allowed(cfg, names[this.shapeIndex])) this.autoChange(cfg);
+        // A crystal picked by hand that was waiting (for a change to end, or to be ready to draw) comes now.
+        if (this.jumpTo && this.changeTime === null) {
+            if (!names.includes(this.jumpTo) || names[this.shapeIndex] === this.jumpTo) this.jumpTo = null;
+            else if (this.ready(this.jumpTo, true)) this.changeShapeNow(cfg);
+        }
         let toSphere = 0;
         if (this.changeTime !== null) {
             this.changeTime += step;
             const x = this.changeTime / cfg.sphere_change_sec;
-            if (x >= 1) this.changeTime = null;
+            if (x >= 1) {
+                this.changeTime = null;
+                // A crystal picked while this change was already past its middle waited (jumpTo): it comes on the next step (above).
+            }
             else if (x < 0.5) toSphere = ease(x * 2);
             else {
                 if (!this.shapeSwapped) {
-                    this.shapeIndex = names.includes(this.jumpTo) ? names.indexOf(this.jumpTo) : this.nextAuto(cfg);
-                    this.jumpTo = null; this.shapeSwapped = true;
+                    // The picked crystal if it can be drawn; if not, Auto's next for now, and the pick keeps waiting.
+                    const picked = names.includes(this.jumpTo) && this.ready(this.jumpTo);
+                    this.shapeIndex = picked ? names.indexOf(this.jumpTo) : this.nextAuto(cfg);
+                    if (picked || !names.includes(this.jumpTo)) this.jumpTo = null;
+                    this.shapeSwapped = true;
                 }
                 toSphere = ease(2 - x * 2);
             }
@@ -2136,6 +2433,7 @@ class SceneClock {
         // The Grid's looks and lines, the Organic's looks and the Shards' lines (scene_clock.py).
         this.look = 0; this.lookNext = null; this.lookFade = 0; this.lookBars = 0;
         this.linesShow = 1; this.linesOn = true; this.linesBars = 0;
+        this.lineStyle = 0; this.lineStyleNext = null; this.lineStyleFade = 0;      // the Grid's line style, the one it is changing to, and how far along
         this.organicLooks = new LookFader(); this.cellLines = new CellLines();
         this.pulse = 0; this.view = 0; this.viewBeats = 0; this.viewFade = null; this.bar = 0; this.lastPhase = null;
         this.sinceBar = Infinity; this.sincePulse = Infinity; this.loudness = 0; this.loudnessPeak = 0; this.turn = 0;
@@ -2233,6 +2531,18 @@ class SceneClock {
         if (newBar && ++this.linesBars >= grid.lines_every_bars) {
             this.linesBars = 0;
             this.linesOn = Math.random() >= grid.lines_off_chance;
+            // The lines change style too (Dec 30, 2026): another of grid.line_styles, crossed over as the lines fade; at once while they are away.
+            const styles = (grid.line_styles || ['solid']).map((name) => LINE_STYLES.indexOf(name)).filter((n) => n >= 0);
+            const others = styles.filter((n) => n !== this.lineStyle);
+            if (others.length) {
+                const next = others[Math.floor(Math.random() * others.length)];
+                if (this.linesShow <= 0.001) { this.lineStyle = next; this.lineStyleNext = null; }
+                else { this.lineStyleNext = next; this.lineStyleFade = 0; }
+            }
+        }
+        if (this.lineStyleNext !== null) {
+            this.lineStyleFade += bars / Math.max(grid.lines_fade_bars, 1e-6);
+            if (this.lineStyleFade >= 1) { this.lineStyle = this.lineStyleNext; this.lineStyleNext = null; this.lineStyleFade = 0; }
         }
         this.linesShow = Math.min(Math.max(this.linesShow + (this.linesOn ? 1 : -1) * bars / grid.lines_fade_bars, 0), 1);
         if (this.viewFade !== null) {
@@ -2274,7 +2584,7 @@ class SceneClock {
             gridCells: look.cells * density, gridCellsB: goingLook.cells * density,
             gridShape: GRID_SHAPES[look.shape], gridShapeB: GRID_SHAPES[goingLook.shape],
             gridWedges: look.wedges, gridWedgesB: goingLook.wedges,
-            gridLookMix: this.lookNext === null ? 0 : ease(this.lookFade), gridLines: ease(this.linesShow),
+            gridLookMix: this.lookNext === null ? 0 : ease(this.lookFade), gridLines: ease(this.linesShow), gridLineStyle: [this.lineStyle, this.lineStyleNext === null ? this.lineStyle : this.lineStyleNext, this.lineStyleNext === null ? 0 : ease(this.lineStyleFade)],
         });
         // The Organic's look.
         const org = SETTINGS.organic;
@@ -2837,7 +3147,7 @@ class DoodlePage {
     constructor(gl, ink) {
         this.gl = gl; this.ink = ink || new DoodleInk(gl); this.last = null; this.phase = 0; this.quiet = 0;
         const c = SETTINGS.doodle; this.page = this.ink.deal(c); this.next = this.ink.deal(c);
-        this.lids = this.table(7, 8); this.eyes = this.table(80, 1);
+        this.lids = this.table(7, 9); this.eyes = this.table(80, 1);
         this.risers = []; this.bands = new Array(16).fill(0); this.usual = new Array(16).fill(0); this.hits = new Array(16).fill(0);
         this.little = Array.from({ length: 80 }, () => ({ wakes: Math.random(), open: 0, shut: 0, next: 1 + 6 * Math.random(), x: 0, y: 0, toX: 0, toY: 0 }));
         this.big = Array.from({ length: 7 }, () => ({ x: 0, y: 0, size: 0, tilt: 0, shape: c.moods.calm.slice(), kind: 0, to: 0, mix: 1, tone: [0.035, 0.075, 0.235], swirl: 0, rings: 0, anime: 0, shut: 0, blink: 3 + 4 * Math.random(), open: 0, want: [0, 0, 0], mood: 'calm', wantKind: 0, due: false, gaze: [0, 0], look: [0, 0], slow: 0.3, tech: 0, warm: 0, pen: 1 }));
@@ -2868,6 +3178,8 @@ class DoodlePage {
     }
     // A new mood or kind waits for the blink that covers it.
     feel(c, e, mood, kind) { if (mood) e.mood = mood; if (kind !== null) e.wantKind = kind; e.due = true; if (e.shut <= 0) e.shut = 1; }
+    // An animal's eye (settings doodle.beasts): the one a kind's seventh entry names, if it names one.
+    beast(c, kind) { const k = c.kinds[kind]; return (k && c.beasts && c.beasts[k[6]]) || null; }
     // The drawings that come up out of the page: each spins up from nothing, stands there moving with its band of the music, turns
     // over like a card to show another a few times, and spins back down; then another comes up somewhere else.
     lift(c, dt, beats, zoom) {
@@ -2927,9 +3239,10 @@ class DoodlePage {
         // From several eyes it comes back to a single one `alone` of the time.
         const alone = ['one', 'giant'].filter((n) => c.layouts[n]), single = alone.includes(this.layout);
         if (!this.diving && on(c.layout_beats, 0)) this.arrange(c, !single && alone.length && chance(c.alone) ? this.pick(alone) : this.pick(Object.keys(c.layouts).filter((n) => !alone.includes(n)), this.layout));
-        if (!this.diving && on(c.mood_beats, 2)) { const all = this.pick(moods, this.big[0].mood), same = chance(0.6); this.big.forEach((e) => this.feel(c, e, same ? all : this.pick(moods, e.mood), null)); }
-        if (!this.diving && on(c.kind_beats, 6)) { const kinds = c.kinds.map((_, i) => i), all = this.pick(kinds, this.big[0].wantKind), same = chance(0.35); this.big.forEach((e) => this.feel(c, e, null, same ? all : this.pick(kinds, e.wantKind)));
-            this.big.forEach((e) => { if (c.kinds[e.wantKind][5] > 0 && chance(0.75)) e.mood = this.pick(c.ink_moods, e.mood); else if (c.kinds[e.wantKind][4] && chance(c.anime_mood)) e.mood = this.pick(c.anime_moods, e.mood); }); }
+        if (!this.diving && on(c.mood_beats, 2)) { const all = this.pick(moods, this.big[0].mood), same = chance(0.6); this.big.forEach((e) => this.feel(c, e, same ? all : this.pick(moods, e.mood), null)); this.big.forEach((e) => { const b = this.beast(c, e.wantKind); if (b && chance(c.beast_mood)) e.mood = this.pick(b.moods, e.mood); }); }
+        if (!this.diving && on(c.kind_beats, 6)) { const every = c.kinds.map((_, i) => i), beasts = every.filter((i) => this.beast(c, i)), plain = every.filter((i) => !this.beast(c, i)), kinds = () => (beasts.length && chance(c.beast_share) ? beasts : plain);
+            const all = this.pick(kinds(), this.big[0].wantKind), same = chance(0.35); this.big.forEach((e) => this.feel(c, e, null, same ? all : this.pick(kinds(), e.wantKind)));
+            this.big.forEach((e) => { const b = this.beast(c, e.wantKind); if (b) { if (chance(c.beast_mood)) e.mood = this.pick(b.moods, e.mood); } else if (c.kinds[e.wantKind][5] > 0 && chance(0.75)) e.mood = this.pick(c.ink_moods, e.mood); else if (c.kinds[e.wantKind][4] && chance(c.anime_mood)) e.mood = this.pick(c.anime_moods, e.mood); }); }
         // The light the eyes mirror drifts round above them, quicker with the mids, and melts into another form every `lamp_beats`.
         const l = this.lamp; l.turn = (l.turn + dt / Math.max(c.lamp_sec, 1) * (1 + 1.5 * this.mids)) % 1; l.mix = Math.min(l.mix + dt / 0.8, 1);
         l.x = 0.50 * Math.sin(2 * Math.PI * l.turn); l.y = 0.42 + 0.10 * Math.cos(4 * Math.PI * l.turn);
@@ -2958,7 +3271,7 @@ class DoodlePage {
             e.shut = Math.max(e.shut - dt / c.blink_takes, 0);
             const lid = diving ? 1 : 1 - Math.sin(Math.PI * Math.min(e.shut, 1)) ** 2;
             // Shut: now the new mood and kind come in, so the eye opens as another.
-            if (e.due && (e.shut < 0.55 || diving)) { e.due = false; if (chance(c.technique_change)) { e.tech = this.pick(c.techniques, e.tech); e.warm = any(0, 1) ** 2; e.pen = any(0.7, 1.7); } e.shape_to = c.moods[e.mood]; if (e.wantKind !== e.to) { e.kind = e.mix > 0.5 ? e.to : e.kind; e.to = e.wantKind; e.mix = 0;
+            if (e.due && (e.shut < 0.55 || diving)) { e.due = false; if (chance(c.technique_change)) { e.tech = this.pick(c.techniques, e.tech); e.warm = any(0, 1) ** 2; e.pen = any(0.7, 1.7); } e.shape_to = c.moods[e.mood] || (c.beast_moods || {})[e.mood]; if (e.wantKind !== e.to) { e.kind = e.mix > 0.5 ? e.to : e.kind; e.to = e.wantKind; e.mix = 0;
                 // A glossy anime eye opens in another of its looks, with a number of its own (the fraction).
                 if (c.kinds[e.to][4] && !c.kinds[e.to][5]) e.gloss = this.pick(c.anime_looks, Math.floor(e.gloss ?? -1)) + 0.98 * Math.random(); } }
             e.mix = Math.min(e.mix + dt / (diving ? 0.7 : 0.45), 1);
@@ -2968,8 +3281,11 @@ class DoodlePage {
             const [wide, up_, down, tilt, slantUp, slantDown, point_, brow, iris_] = e.shape, kind = c.kinds[e.to];
             // An anime eye is drawn taller, rounder at the top and with a bigger iris than the others.
             e.anime = follow(e.anime, kind[4] || 0, dt, diving ? 0.4 : 0.07); if (e.anime < 0.004) e.anime = 0; if (kind[4]) e.style = kind[5] || 0;
+            // An animal's eye (the owner, Dec 29, 2026: "some animal eyes in the same style"): its iris fills more of the opening, its pupil is its own size, and its coat and iris go to the shader.
+            const beast = this.beast(c, e.to); e.beast = follow(e.beast || 0, beast ? 1 : 0, dt, diving ? 0.4 : 0.07); if (e.beast < 0.004) e.beast = 0; if (beast) { e.coat = beast.coat || 0; e.pattern = beast.pattern || 0; }
+            e.by = follow(e.by ?? 1, beast ? beast.iris : 1, dt, diving ? 0.5 : 0.11); e.small = follow(e.small ?? 1, beast ? beast.pupil : 1, dt, diving ? 0.5 : 0.11);
             const glossy = e.style ? 0 : e.anime, grown = e.style === 4 ? -0.45 : e.style ? 0.12 : 0.28;
-            const up = up_ * (1 + 0.30 * glossy), point = point_ + (Math.min(point_, 0.62) - point_) * glossy, iris = iris_ * (1 + grown * e.anime);
+            const up = up_ * (1 + 0.30 * glossy), point = point_ + (Math.min(point_, 0.62) - point_) * glossy, iris = iris_ * (1 + grown * e.anime) * e.by;
             e.swirl = follow(e.swirl, kind[1], dt, 0.3); e.rings = follow(e.rings, kind[2], dt, 0.3); for (const k of [0, 1, 2]) e.tone[k] = follow(e.tone[k], tones[kind[3]][k], dt, 0.3);
             const toHand = [(this.hand[0] - e.x) * 1.5 / Math.max(e.size, 0.3), (this.hand[1] - e.y) * 1.5 / Math.max(e.size, 0.3)].map((v) => Math.max(-1, Math.min(1, v)));
             for (const k of [0, 1]) e.gaze[k] = follow(e.gaze[k], diving ? 0 : e.look[k] * (1 - this.handOn) + toHand[k] * this.handOn, dt, diving ? 0.35 : 0.085);
@@ -2978,7 +3294,7 @@ class DoodlePage {
             const row = (n, v) => this.lids.data.set(v, (n * 7 + i) * 4);
             const own = this.hits[(i * 2) % 6], rock = c.eye_rock * this.full * Math.sin(Math.PI * (this.beats % 2 + phase) + i * 2.1) * (diving ? 0 : 1);
             row(0, [e.x, e.y + (diving || e.size < 0.03 ? 0 : 0.03 * own), e.size * (1 + (diving ? 0 : c.eye_bass * (0.5 * this.bass + 0.5 * own))), tilt * e.way + rock]); row(1, [wide, up, down, e.open]); row(2, [slantUp * e.way, slantDown * e.way, point, brow]);
-            row(3, [e.gaze[0], e.gaze[1], e.pupil, iris]); row(4, [c.kinds[e.kind][0], kind[0], e.mix, e.swirl]); row(5, [...e.tone, e.rings]); row(6, [e.anime, e.way, e.style || 0, e.cut]); row(7, [e.tech, e.warm, e.pen, e.gloss || 0]);
+            row(3, [e.gaze[0], e.gaze[1], e.pupil * e.small, iris]); row(4, [c.kinds[e.kind][0], kind[0], e.mix, e.swirl]); row(5, [...e.tone, e.rings]); row(6, [e.anime, e.way, e.style || 0, e.cut]); row(7, [e.tech, e.warm, e.pen, e.gloss || 0]); row(8, [e.beast, e.coat || 0, e.pattern || 0, e.by]);
         });
         this.load(this.lids);
         // The little eyes: some sleep until the music is full; each looks about, and at the hand.
@@ -3441,7 +3757,8 @@ class ParticleCloud {
 // The Layers crystal's land (crystal_topo.glsl): which form it holds, the morph into the next
 // one, and where the wave of gaps and the slabs' slide are.
 // (mountain, crater and peaks: the first build's names, kept so an older settings file still works.)
-const LAND_NUMBERS = { range: 0, valley: 1, volcano: 2, massif: 3, canyon: 4, islands: 5, atoll: 6, spires: 7, peaks: 0, crater: 2, mountain: 3 };
+const LAND_NUMBERS = { range: 0, valley: 1, volcano: 2, massif: 3, canyon: 4, islands: 5, atoll: 6, spires: 7, peaks: 0, crater: 2, mountain: 3,
+                       point: 8, brilliant: 9, emerald: 10, pyramid: 11, cluster: 12, twin: 13 };      // 8 and up: the Layers crystal's crystal forms (crystal_topo.glsl, gem)
 // The mood (D36): one number for the kind of music, 0 (slow and loose) to 1 (fast and hard), from
 // the tempo and how hard the music hits, followed over bars. Anything can read `value`, or
 // `between([at0, at1])` for a setting given as a pair. `hold(name)` pins it to a band by hand;
@@ -3478,14 +3795,16 @@ class Mood {
 }
 
 class Terrain {
-    constructor(cfg) { this.cfg = cfg; this.at = 0; this.morph = null; this.held = 0; this.wave = 0; this.slide = 0; this.tide = 0; this.lastPhase = null;
+    // draws: this one is the Layers crystal, whose layers draw crystals when cfg.draw is on (the Contour lines scene's keeps the lands).
+    constructor(cfg, draws = false) { this.cfg = cfg; this.draws = draws; this.drawn = null; this.stage = 'draw'; this.at = 0; this.morph = null; this.held = 0; this.wave = 0; this.slide = 0; this.tide = 0; this.lastPhase = null;
                        this.order = []; this.mood = 0.5; this.pace = 1; this.spread = 0; this.seen = null; }
     // The next land after `last`: any other, likelier the nearer its sharpness is to the mood
     // (D36), so slow music gets the round lands and hard music the sharp ones.
     pick(last) {
-        const all = this.cfg.lands.filter((name) => name in LAND_NUMBERS);
+        const drawing = this.draws && this.cfg.draw;
+        const all = (drawing ? this.cfg.crystals || [] : this.cfg.lands).filter((name) => name in LAND_NUMBERS);
         const lands = all.length > 1 ? all.filter((name) => name !== last) : all;
-        if (!lands.length) return 'range';
+        if (!lands.length) return drawing ? 'point' : 'range';
         const sharp = this.cfg.sharpness || {}, spread = Math.max(SETTINGS.mood.land_spread, 0.05);
         const weights = lands.map((name) => { const far = ((name in sharp ? sharp[name] : 0.5) - this.mood) / spread; return Math.exp(-far * far) + 1e-4; });
         let at = Math.random() * weights.reduce((sum, w) => sum + w, 0);
@@ -3502,14 +3821,33 @@ class Terrain {
     update(dt, bpm, barPhase, mids, mood = 0.5, pace = 1, now = null) {
         this.mood = mood; this.pace = pace;
         const c = this.cfg, bars = dt * bpm / 60 / SETTINGS.beats_per_bar;
-        if (now !== null) { if (this.seen !== null && now - this.seen > 0.5) this.spread = 0; this.seen = now; }
+        if (now !== null) { if (this.seen !== null && now - this.seen > 0.5) { this.spread = 0; this.drawn = null; } this.seen = now; }
         this.spread = Math.min(this.spread + bars / Math.max(c.spread_bars, 0.05), 1);
         const newBar = this.lastPhase !== null && this.lastPhase - barPhase > 0.5;
         this.lastPhase = barPhase;
         this.wave = (this.wave + bars * c.wave_per_bar) % 1;
         this.tide = (this.tide + bars / Math.max(c.tide_bars, 0.25)) % 1;
         this.slide = follow(this.slide, c.slide_rest + c.slide_mids * Math.min(Math.max(mids, 0), 1), dt, 0.4);
-        if (this.morph !== null) {
+        if (this.draws && c.draw) {
+            // Drawing (Dec 30, 2026): the layers are drawn from the base up into a crystal, it stands whole for hold_bars, the layers
+            // come off again from the top down to the lowest few (draw_keep, so there is always a crystal), those take the next
+            // crystal's outline, and it is drawn again. It arrives with only those lowest layers and draws itself at once.
+            const keep = Math.min(Math.max(c.draw_keep, 0.02), 1);
+            if (this.drawn === null) { this.drawn = keep; this.stage = 'draw'; if (this.morph !== null) { this.at++; this.morph = null; } }
+            if (this.stage === 'draw') {
+                this.drawn = Math.min(this.drawn + bars / Math.max(c.draw_bars * pace, 0.05), 1);
+                if (this.drawn >= 1) { this.stage = 'hold'; this.held = 0; }
+            } else if (this.stage === 'hold') {
+                this.held += bars;
+                if (newBar && this.held >= c.hold_bars * pace) { this.land(this.at); this.order.length = this.at + 1; this.stage = 'undraw'; }
+            } else if (this.stage === 'undraw') {
+                this.drawn = Math.max(this.drawn - bars / Math.max(c.undraw_bars * pace, 0.05), keep);
+                if (this.drawn <= keep) { this.stage = 'morph'; this.morph = 0; }
+            } else {
+                this.morph = (this.morph || 0) + bars / Math.max(c.draw_morph_bars * pace, 0.05);
+                if (this.morph >= 1) { this.at++; this.morph = null; this.stage = 'draw'; }
+            }
+        } else if (this.morph !== null) {
             this.morph += bars / Math.max(c.morph_bars * pace, 0.05);
             if (this.morph >= 1) { this.at++; this.morph = null; this.held = 0; }
         } else {
@@ -3523,7 +3861,7 @@ class Terrain {
     }
     uniforms() {
         return { uLandA: this.land(this.at), uLandB: this.land(this.at + 1), uMorph: this.morph === null ? 0 : ease(Math.min(this.morph, 1)),
-                 uWave: this.wave, uSlide: this.slide,
+                 uWave: this.wave, uSlide: this.slide, drawn: this.draws && this.cfg.draw ? (this.drawn === null ? Math.min(Math.max(this.cfg.draw_keep, 0.02), 1) : this.drawn) : null,
                  // The sea rises and falls a little, so every slab's outline grows and shrinks.
                  uSea: Math.min(Math.max(this.cfg.sea + this.cfg.tide * Math.sin(2 * Math.PI * this.tide), 0), 0.9) };
     }
@@ -3556,10 +3894,10 @@ class SoundLand {
         const a = hash(xi, yi), b = hash(xi + 1, yi), c = hash(xi, yi + 1), d = hash(xi + 1, yi + 1);
         return a + (b - a) * sx + (c - a) * sy + (a - b - c + d) * sx * sy;
     }
-    update(dt, levels, burst) {
+    update(dt, levels, burst, pace) {
         const c = this.cfg, gl = this.gl;
         for (const band of ['bass', 'mids', 'treble']) this.levels[band] = follow(this.levels[band], Math.min(Math.max(levels[band] || 0, 0), 1), dt, c.smooth_sec);
-        this.scroll += dt * c.speed;
+        this.scroll += dt * c.speed * (pace === undefined ? 1 : pace);       // (pace: the journey's speed, times the scene's own)
         // The row now at the far edge, counted from the start; every row passed since the last frame is written.
         const edge = Math.floor((this.scroll + c.far) * c.history_rows);
         if (this.written === null) this.written = edge - 1;
@@ -3593,6 +3931,600 @@ class SoundLand {
         }
         gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, flipped);
         this.written = edge;
+    }
+}
+// The Mountains scene's journey (Dec 29, 2026; the owner: "almost no variation in scene and the music barely moves it"):
+// the camera flies from place to place (settings terrain.places), each a view and a country of its own, gliding from
+// one to the next every few bars and after a drop; a place gives only the numbers it changes, the rest are the scene's.
+// It also keeps what the live music does to the land in view: `live`, the three bands, quick to rise and slow to fall,
+// by which the land swells; `speed`, the flight's speed now (faster in loud music, and rushing ahead on a drop).
+// The Funhouse's maze (Dec 29, 2026; the owner: "I want to feel like you are getting lost/trapped inside the funhouse, like a
+// maze"). It makes a maze of mirror walls on a square of cells that comes round on itself (so it never ends), hands it to the
+// shader as a small picture (red: a wall on a cell's +x edge, green: one on its +z edge), and walks it: on along the open
+// ways, the one least lately walked first; into dead ends, where the walker stops among its reflections and looks left and
+// right, and then either the mirror ahead sinks into the floor or it turns round. The crystal floats on ahead along the way,
+// round each corner first, and the walker looks at it. A WebGL texture here is just that small picture kept on the graphics chip.
+// A scene's places (Dec 29, 2026): the scene's own numbers, with what each place changes. When the scene comes on it starts at
+// one of them; every `journey_bars` bars, and on a drop, it glides to another over `journey_glide_bars`. (Mountains has its own, LandTrip.)
+class PlaceTrip {
+    constructor(keys) { this.keys = keys; this.at = -1; this.from = null; this.to = null; this.now = null; this.mix = 1; this.beats = 0; this.hold = 0; this.showing = false; this.wasBurst = 0; this.name = ''; this.moves = 0; }
+    values(cfg, i) { const place = (cfg.places || [])[i] || {}, out = {}; for (const k of this.keys) out[k] = Number(place[k] ?? cfg[k] ?? 0); return out; }
+    update(dt, beat, bpm, cfg, burst, showing) {
+        const count = (cfg.places || []).length;
+        if (!(cfg.journey > 0) || !count) { this.now = this.values(cfg, -1); this.at = -1; this.showing = showing; this.name = ''; return; }
+        const pick = () => { let i = Math.floor(Math.random() * count); if (count > 1 && i === this.at) i = (i + 1 + Math.floor(Math.random() * (count - 1))) % count; return i; };
+        const go = (i, glide) => {
+            this.from = glide && this.now ? Object.assign({}, this.now) : this.values(cfg, i); this.at = i; this.mix = glide ? 0 : 1; this.beats = 0; this.moves += 1;
+            const [lo, hi] = cfg.journey_bars; this.hold = (lo + Math.random() * (hi - lo)) * SETTINGS.beats_per_bar; this.name = (cfg.places[i] || {}).name || '';
+        };
+        if ((showing && !this.showing) || this.at < 0 || this.at >= count) go(pick(), false);
+        this.showing = showing;
+        if (beat) this.beats += 1;
+        const dropped = burst > 0.5 && this.wasBurst <= 0.5; this.wasBurst = burst;
+        if (this.beats >= this.hold || dropped) go(pick(), true);
+        this.to = this.values(cfg, this.at);
+        this.mix = Math.min(this.mix + dt / Math.max(cfg.journey_glide_bars * SETTINGS.beats_per_bar * 60 / Math.min(Math.max(bpm || 120, 60), 200), 0.2), 1);
+        const e = ease(this.mix); this.now = {};
+        for (const k of this.keys) this.now[k] = this.from[k] + (this.to[k] - this.from[k]) * e;
+    }
+}
+
+// The Shadow dancers' puppeteer (Dec 29, 2026; the owner: "shadow dancers looks bad, this needs a full rework"). The page works
+// out every dancer's skeleton, on the beat, and hands the joints to the shader in a small texture (one row a dancer); the
+// shader only draws their shadows on the glass. A dancer does one move for a phrase and then another, picked by chance and by
+// how full the music is: each move says where the body should be at every moment of the beat (the weight is on a foot ON the
+// beat, the body dips on every beat), and the body follows that softly, so nothing jerks. A foot stays where it is planted
+// until it steps. A drop: everyone jumps, arms up, and comes to the glass. Now and then one lays a hand on the glass.
+class ShadowDance {
+    constructor(gl) {
+        this.gl = gl; this.max = 8; this.cols = 20; this.data = new Float32Array(this.cols * this.max * 4); this.dancers = []; this.beat = 0; this.last = null; this.still = 0; this.time = 0; this.rate = 2;
+        this.texture = gl.createTexture(); this.upload();
+    }
+    upload() {
+        const gl = this.gl, flip = gl.getParameter(gl.UNPACK_FLIP_Y_WEBGL), pre = gl.getParameter(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL);
+        gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false); gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false);
+        gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, this.texture);
+        gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA32F, this.cols, this.max, 0, gl.RGBA, gl.FLOAT, this.data);
+        for (const [k, v] of [[gl.TEXTURE_MIN_FILTER, gl.NEAREST], [gl.TEXTURE_MAG_FILTER, gl.NEAREST], [gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE], [gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE]]) gl.texParameteri(gl.TEXTURE_2D, k, v);
+        gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, flip); gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, pre);
+    }
+    // A new dancer: a build, hair and clothes of its own, and its own ways.
+    make() {
+        const r = Math.random;
+        return { build: r(), tall: 0.9 + 0.18 * r(), hair: Math.floor(r() * 6), outfit: Math.floor(r() * 5), side: r() < 0.5 ? -1 : 1, move: 0, phraseAt: -1, lag: 0.15 * r(), ease: 0, smoke: 0, changeIn: 0, changing: 0,
+                 wander: r() * 100, z: r(), press: 0, pressIn: 10 + 40 * r(), pressFor: 0, p: null, footX: [-0.09, 0.09], footTo: [-0.09, 0.09], lift: [0, 0], swing: [0, 0], spin: 0, was: 0, lastBeat: -1, moves: 0 };
+    }
+    // What a move asks of the body at beat b. e: how full the music is, 0 to 1. An arm is [how far the upper arm is lifted, how far
+    // the forearm]: 0 hangs down, 1.57 points out to the side, 3.14 straight up, more than that up and in over the head, under 0 down and in.
+    pose(kind, b, e) {
+        const PI = Math.PI, c = Math.cos, s = Math.sin, snap = (v) => Math.sign(v) * Math.pow(Math.abs(v), 0.6), a = 0.55 + 0.6 * e;
+        const one = c(PI * b), two = c(PI * b / 2), down = 0.5 + 0.5 * c(2 * PI * b);       // side to side by the beat; by two beats; down on every beat
+        const P = { sway: 0, dip: 0.02 + 0.03 * a * down, tilt: 0, lean: 0, turn: 0, head: 0, armL: [0.3, 0.5], armR: [0.3, 0.5], feet: [-0.09, 0.09], lifts: [0, 0], spin: 0 };
+        if (kind === 0) {            // the groove: the weight from foot to foot, elbows bent, fists bobbing at the shoulders
+            P.sway = 0.05 * a * snap(one); P.lean = -0.07 * a * one; P.turn = 0.25 * a * c(PI * b + 0.5); P.head = 0.06 * c(PI * b + 0.6);
+            P.armL = [0.5 + 0.2 * a * c(PI * b + 0.8), 2.9 + 0.35 * c(2 * PI * b + 1)]; P.armR = [0.5 - 0.2 * a * c(PI * b + 0.8), 2.9 + 0.35 * c(2 * PI * b)];
+            P.lifts = [0.03 * a * Math.max(0, one), 0.03 * a * Math.max(0, -one)];
+        } else if (kind === 1) {     // step and close: a foot steps out for two beats and comes back for two, the hips going with it, the arms swinging low
+            const out = 0.5 - 0.5 * snap(two);
+            P.feet = [-0.09 - 0.11 * a * out, 0.09]; P.sway = -0.055 * a * out; P.lean = 0.05 * a * two; P.head = 0.05 * two;
+            P.armL = [0.35 + 0.3 * a * two, 0.6 + 0.5 * a * two]; P.armR = [0.35 - 0.3 * a * two, 0.6 - 0.5 * a * two];
+        } else if (kind === 2) {     // hands up, pumping
+            P.dip = 0.02 + 0.05 * a * down; P.sway = 0.03 * one; P.head = 0.05 * one;
+            P.armL = [2.75 + 0.18 * c(PI * b + 0.5), 2.95 + 0.3 * c(2 * PI * b)]; P.armR = [2.75 - 0.18 * c(PI * b + 0.5), 2.95 - 0.3 * c(2 * PI * b + 0.7)];
+        } else if (kind === 3) {     // the hips: feet wide, hips from side to side, one hand at the hip
+            P.feet = [-0.13, 0.13]; P.sway = 0.085 * a * snap(one); P.tilt = 0.2 * a * one; P.lean = -0.13 * a * one; P.head = 0.1 * one;
+            P.armL = [0.75, -0.7 + 0.25 * one]; P.armR = [0.5 + 0.2 * one, 2.6 + 0.4 * one];
+        } else if (kind === 4) {     // the twist
+            P.turn = 0.9 * a * one; P.dip = 0.045 + 0.02 * down;
+            P.armL = [0.55 + 0.3 * a * one, 2.2 + 0.5 * a * one]; P.armR = [0.55 - 0.3 * a * one, 2.2 - 0.5 * a * one];
+        } else if (kind === 5) {     // the point: one arm up and out for two beats, down across the body for two; the other hand on the hip
+            const k = 0.5 + 0.5 * snap(two);
+            P.armR = [0.5 + 1.95 * k, -0.6 + 3.05 * k]; P.armL = [0.85, -0.85]; P.feet = [-0.11, 0.11];
+            P.sway = -0.07 * a * snap(two); P.tilt = -0.18 * a * two; P.lean = 0.1 * a * two; P.head = 0.12 * two;
+        } else if (kind === 6) {     // running on the spot, the arms pumping
+            P.lifts = [0.1 * a * Math.max(0, s(PI * b)), 0.1 * a * Math.max(0, -s(PI * b))]; P.dip = 0.03; P.sway = 0.02 * one; P.turn = 0.3 * a * s(PI * b);
+            P.armL = [0.5 + 0.4 * a * Math.max(0, -s(PI * b)), 2.6]; P.armR = [0.5 + 0.4 * a * Math.max(0, s(PI * b)), 2.6];
+        } else if (kind === 7) {     // a wave from one hand through the shoulders to the other
+            const w = s(PI * b / 2), w2 = s(PI * b / 2 - 0.9);
+            P.armL = [1.2 + 0.45 * a * w, 1.45 + 1.0 * a * w2]; P.armR = [1.2 - 0.45 * a * w, 1.45 - 1.0 * a * w2]; P.lean = 0.14 * a * w; P.sway = -0.04 * a * w; P.head = 0.1 * w;
+        } else if (kind === 8) {     // a clap over the head on every other beat
+            const k = 0.5 + 0.5 * one;
+            P.armL = [2.35 + 0.45 * k, 2.7 + 0.75 * k]; P.armR = [2.35 + 0.45 * k, 2.7 + 0.75 * k]; P.dip = 0.02 + 0.05 * a * down;
+        } else {                     // a turn on the spot
+            P.spin = 1; P.feet = [-0.05, 0.05]; P.lifts = [0.03 * Math.max(0, one), 0.03 * Math.max(0, -one)]; P.armL = [1.2, 1.4]; P.armR = [1.2, 1.4];
+        }
+        return P;
+    }
+    update(dt, phase, cfg, energy, jump) {
+        const dc = cfg.dance || {}, n = Math.max(1, Math.min(Math.round(cfg.dancers), this.max)), PI = Math.PI;
+        while (this.dancers.length < n) this.dancers.push(this.make());
+        // The beat, counted on and on (with no tempo to go by they keep dancing, at 120 a minute).
+        if (this.last === null) this.last = phase;
+        let gone = phase - this.last; if (gone < -0.5 * SETTINGS.beats_per_bar) gone += SETTINGS.beats_per_bar;
+        this.still = gone === 0 ? this.still + dt : 0; this.last = phase;
+        this.beat += this.still > 0.5 ? dt * 2 : Math.max(Math.min(gone, 1), 0);
+        this.time += dt;
+        if (dt > 0) this.rate = follow(this.rate, this.still > 0.5 ? 2 : Math.min(Math.max(gone / dt, 0.5), 4), dt, 1);
+        const smooth = Math.max(dc.smooth_sec || 0.08, 0.01), reach = dc.reach === undefined ? 1 : dc.reach, moves = dc.moves && dc.moves.length ? dc.moves : [0];
+        const calm = moves.filter((m) => [0, 1, 3, 7].includes(m)), mix = (a, b, k) => a + (b - a) * k;
+        // Now and then the whole floor does one move together for a phrase.
+        const phraseLen = Math.max(dc.phrase_beats || 8, 2), g = Math.floor(this.beat / phraseLen), quiet = energy < (dc.calm_below === undefined ? 0.45 : dc.calm_below) && calm.length > 0;
+        if (g !== this.phrase) {
+            this.phrase = g; const from = quiet ? calm : moves;
+            this.unison = Math.random() < (dc.unison === undefined ? 0.3 : dc.unison) ? from[Math.floor(Math.random() * from.length)] : -1; this.unisonSide = Math.random() < 0.5 ? -1 : 1;
+            if (this.unison >= 0) this.unisons = (this.unisons || 0) + 1;
+        }
+        for (let i = 0; i < n; i++) {
+            const d = this.dancers[i], together = this.unison >= 0, b = this.beat - d.lag * (together ? 0.3 : 1), phrase = together ? 1e6 + g : Math.floor((b + i * 2) / phraseLen);
+            if (phrase !== d.phraseAt) {
+                d.phraseAt = phrase;
+                const from = quiet ? calm : moves, others = from.filter((m) => m !== d.move);
+                d.move = others.length ? others[Math.floor(Math.random() * others.length)] : from[0]; d.side = Math.random() < 0.5 ? -1 : 1; d.moves += 1;
+                if (together) { d.move = this.unison; d.side = this.unisonSide; } d.ease = dc.change_ease_sec === undefined ? 0.3 : dc.change_ease_sec;
+            }
+            const P = this.pose(d.move, b, Math.min(Math.max(energy, 0), 1));
+            if (d.side < 0) { [P.armL, P.armR] = [P.armR, P.armL]; P.sway = -P.sway; P.tilt = -P.tilt; P.lean = -P.lean; P.turn = -P.turn; P.head = -P.head; P.feet = [-P.feet[1], -P.feet[0]]; P.lifts = [P.lifts[1], P.lifts[0]]; }
+            // A hand on the glass, now and then: the dancer comes up to it and lays a hand flat on it.
+            d.pressIn -= dt;
+            if (d.pressIn <= 0 && d.pressFor <= 0 && jump < 0.2) { d.pressFor = dc.hand_sec || 3.5; d.pressIn = (dc.hand_every_sec || 45) * (0.6 + 0.8 * Math.random()); }
+            d.pressFor = Math.max(d.pressFor - dt, 0);
+            d.press = follow(d.press, d.pressFor > 0 ? 1 : 0, dt, 0.5);
+            if (d.press > 0.02) { P.armR = [mix(P.armR[0], 1.9, d.press), mix(P.armR[1], 2.35, d.press)]; P.sway *= 1 - 0.6 * d.press; }
+            // A drop: arms up, and a jump on every beat while it lasts.
+            if (jump > 0.02) { for (const arm of [P.armL, P.armR]) { arm[0] = mix(arm[0], 2.8, jump); arm[1] = mix(arm[1], 3.0, jump); } P.dip *= 1 - jump; }
+            const amp = (v) => v * reach;
+            const want = { sway: amp(P.sway), dip: P.dip * (cfg.bounce === undefined ? 1 : cfg.bounce / 0.06), tilt: amp(P.tilt), lean: amp(P.lean), turn: amp(P.turn), head: P.head, aL0: P.armL[0], aL1: P.armL[1], aR0: P.armR[0], aR1: P.armR[1] };
+            if (!d.p) d.p = Object.assign({}, want);
+            d.ease = Math.max(d.ease - dt * 0.6, 0);                                          // a new move is taken up softly, over a beat or so
+            for (const k of Object.keys(want)) d.p[k] = follow(d.p[k], want[k], dt, (k[0] === 'a' ? smooth * 1.25 : smooth) + d.ease);
+            // A turn on the spot goes on round; otherwise the body comes back to face the glass by the nearest way.
+            if (P.spin) d.spin += dt * this.rate * PI / 2; else d.spin = follow(d.spin, Math.round(d.spin / PI) * PI, dt, 0.25);
+            // The feet: each steps to where the move wants it on its own beat (left on even beats, right on odd), and stays there between.
+            const whole = Math.floor(b);
+            if (whole !== d.lastBeat) { d.lastBeat = whole; const f = ((whole % 2) + 2) % 2; d.footTo[f] = P.feet[f] * reach; }
+            for (let f = 0; f < 2; f++) {
+                const before = d.footX[f]; d.footX[f] = follow(d.footX[f], d.footTo[f], dt, 0.07);
+                d.lift[f] = follow(d.lift[f], Math.min(Math.abs(d.footTo[f] - before) * 0.9, 0.08) + P.lifts[f] * reach, dt, 0.05);
+            }
+            // Hair and a skirt swing after the body.
+            const speed = dt > 0 ? (d.p.sway - d.was) / dt : 0; d.was = d.p.sway;
+            d.swing[0] = follow(d.swing[0], Math.max(-0.06, Math.min(0.06, -speed * 0.08)), dt, 0.18);
+            d.swing[1] = follow(d.swing[1], Math.max(-0.08, Math.min(0.08, -speed * 0.11)), dt, 0.13);
+            // The form shifts: now and then the shadow thins to smoke, and gathers again as someone else.
+            if (d.changeIn <= 0) d.changeIn = (dc.change_sec || 40) * (0.5 + Math.random());
+            d.changeIn -= dt * (cfg.forms === undefined ? 1 : cfg.forms);
+            if (d.changeIn <= 0 && d.changing <= 0 && d.press < 0.05 && jump < 0.2) { d.changing = 1; d.changeIn = (dc.change_sec || 40) * (0.5 + Math.random()); }
+            if (d.changing > 0) {
+                const before = d.changing; d.changing = Math.max(d.changing - dt / Math.max(dc.change_len_sec || 2.4, 0.2), 0);
+                if (before > 0.5 && d.changing <= 0.5) { const f = this.make(); d.build = f.build; d.tall = f.tall; d.hair = f.hair; d.outfit = f.outfit; d.people = (d.people || 1) + 1; }
+            }
+            d.smoke = Math.sin(Math.PI * d.changing) ** 2;
+            // Where in the room: everyone drifts across a little and to the glass and away; a drop brings them all up to it.
+            d.wander += dt;
+            const roam = cfg.forms === undefined ? 1 : cfg.forms;
+            // (Each has a place in the depth that goes slowly round, so someone is always at the glass and someone far back.)
+            const turnAt = (i / n + this.time / Math.max(dc.depth_round_sec || 70, 5)) % 1, home = 1 - Math.abs(2 * turnAt - 1);
+            const zTo = Math.min(Math.max(home + 0.12 * Math.sin(d.wander * 0.13 * (0.7 + d.build) + i * 2.1), 0), 1) * (0.25 + 0.75 * roam) * (1 - 0.6 * jump) * (1 - 0.85 * d.press);
+            d.z = follow(d.z, zTo, dt, 0.6);
+            const x = ((i + 0.5) / n - 0.5) * 0.85 + 0.1 * Math.sin(d.wander * 0.06 * (0.6 + d.build) + i * 4.4);
+            const lift = (cfg.drop_jump === undefined ? 1 : cfg.drop_jump) * 0.13 * jump * Math.abs(Math.sin(PI * b));
+            this.write(i, d, x, lift);
+        }
+                this.upload();
+    }
+    // The skeleton from the pose: every joint, in body heights, the feet's floor at 0.
+    write(i, d, x, lift) {
+        const q = d.p, s = Math.sin, c = Math.cos, o = i * this.cols * 4, put = (j, a, b2, c2, d2) => { const at = o + j * 4; this.data[at] = a; this.data[at + 1] = b2; this.data[at + 2] = c2 || 0; this.data[at + 3] = d2 || 0; };
+        const width = 0.25 + 0.75 * Math.abs(c(q.turn + d.spin));                           // side on to the glass, a body is narrow
+        const pel = [q.sway, 0.47 - q.dip], up = [s(q.lean), c(q.lean)], ac = [up[1], -up[0]];
+        const chest = [pel[0] + up[0] * 0.24, pel[1] + up[1] * 0.24], neck = [pel[0] + up[0] * 0.33, pel[1] + up[1] * 0.33];
+        const hd = q.lean * 1.3 + q.head, head = [neck[0] + s(hd) * 0.09, neck[1] + c(hd) * 0.09];
+        const sw = (0.1 + 0.02 * d.build) * width, hw = 0.05 * width, w2 = 0.45 + 0.55 * width;
+        put(0, head[0], head[1]); put(1, neck[0], neck[1]); put(2, chest[0], chest[1]); put(3, pel[0], pel[1]);
+        [-1, 1].forEach((k, n) => {
+            const sh = [neck[0] - up[0] * 0.035 + ac[0] * k * sw, neck[1] - up[1] * 0.035 + ac[1] * k * sw - k * q.tilt * 0.12 * sw];
+            const A = n ? q.aR0 : q.aL0, F = n ? q.aR1 : q.aL1;
+            const el = [sh[0] + k * s(A) * 0.165 * w2, sh[1] - c(A) * 0.165], ha = [el[0] + k * s(F) * 0.15 * w2, el[1] - c(F) * 0.15];
+            put(4 + n, sh[0], sh[1]); put(6 + n, el[0], el[1]); put(8 + n, ha[0], ha[1]);
+            // A leg: the hip, the ankle where the foot is planted or lifted, and the knee between them (it bows outward as the body dips).
+            const hip = [pel[0] + k * hw, pel[1] - 0.02 + k * q.tilt * 0.05], L = 0.235;
+            let an = [d.footX[n], 0.035 + d.lift[n]];
+            let dx = an[0] - hip[0], dy = an[1] - hip[1], far = Math.hypot(dx, dy) || 1e-3;
+            if (far > 2 * L - 0.002) { an = [hip[0] + dx / far * (2 * L - 0.002), hip[1] + dy / far * (2 * L - 0.002)]; dx = an[0] - hip[0]; dy = an[1] - hip[1]; far = 2 * L - 0.002; }
+            const bow = Math.sqrt(Math.max(L * L - far * far * 0.25, 0)) * 0.2 * k * w2;         // most of the bend is toward the glass and does not show
+            const kn = [hip[0] + dx * 0.5 - dy / far * bow, hip[1] + dy * 0.5 + dx / far * bow];      // the knee goes outward
+            put(10 + n, hip[0], hip[1]); put(12 + n, kn[0], kn[1]); put(14 + n, an[0], an[1]);
+            this.data[o + 16 * 4 + n * 2] = an[0] + k * 0.06 * w2; this.data[o + 16 * 4 + n * 2 + 1] = an[1] - 0.02;
+        });
+        put(17, d.build, d.hair, d.outfit, width); put(18, x, d.z, lift, d.press); put(19, d.swing[0], d.swing[1], d.tall, d.smoke);
+    }
+}
+
+// The Video cuts scene's cutter (Dec 30, 2026; the owner: "a scene that allows you to link a video file and it does jump
+// cuts/creative takes with the video file"). It holds the linked file's players, decides the cuts and keeps the last moments.
+//   The file: played from where it is (a link the browser makes to the picked file), never copied, never uploaded, and always
+// without its sound. Two players of the same file ("decks"): one is shown, the other waits at another moment, so a cut is
+// instant; after each cut the one just left is sent to its next place. `jump_share` of the cuts are jump cuts (the same
+// scene a few seconds on), the others cut away to anywhere in the file.
+//   The cuts: on the beat, a take lasting one of `take_beats` beats, shorter when the music is fuller, never under
+// `take_min_sec`. Every `look_bars` bars, and on a drop, the look changes too (scene_video.glsl lists them).
+//   With no video linked, or one that will not play, the photo stands in and is cut the same way.
+class VideoCuts {
+    constructor(gl) {
+        this.gl = gl; this.decks = []; this.live = 0; this.url = null; this.owned = false; this.name = '';
+        this.flip = gl.getParameter(gl.UNPACK_FLIP_Y_WEBGL);
+        this.ring = null; this.head = -1; this.have = 0; this.keptAt = -Infinity;
+        this.take = { look: 'cut', chance: 0, slit: 0, panes: [2, 2], zoom: 1, centre: [0.5, 0.5], age: 0, beats: 4 };
+        this.amount = 0; this.stutter = 0; this.on = false; this.playing = false; this.bars = 0; this.lookBar = 0; this.cuts = 0; this.wave = 0;
+        this.newFrame = false; this.shownVideo = false;
+        this.dir = { seq: null, name: '', mood: '', step: -1, left: 0, bar: 0 };      // the director: the sequence it is on, the step in it, the beats left of that step, the bar the phrase began
+    }
+    linked() { return this.decks.length > 0; }
+    // Link a file (a File, or an address), or nothing to unlink.
+    link(source, name) {
+        const gl = this.gl;
+        for (const d of this.decks) { try { d.video.pause(); d.video.removeAttribute('src'); d.video.load(); } catch (e) { /* already gone */ } gl.deleteTexture(d.texture); }
+        if (this.owned && this.url) URL.revokeObjectURL(this.url);
+        this.decks = []; this.live = 0; this.url = null; this.owned = false; this.name = ''; this.playing = false;
+        if (!source) return;
+        this.owned = typeof source !== 'string'; this.url = this.owned ? URL.createObjectURL(source) : source; this.name = name || '';
+        const count = Math.max(1, Math.min(SETTINGS.video.decks || 2, 2));
+        for (let i = 0; i < count; i++) {
+            const video = document.createElement('video'), texture = gl.createTexture();
+            video.muted = true; video.defaultMuted = true; video.volume = 0; video.loop = true; video.playsInline = true; video.preload = 'auto';
+            gl.bindTexture(gl.TEXTURE_2D, texture);
+            gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+            gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+            const deck = { video, texture, bad: false, drawn: false, fresh: true, counts: false, kept: null };
+            // The player says when it has another picture (a 30-a-second file: every other frame of ours), so only those are sent to the graphics chip.
+            if (video.requestVideoFrameCallback) { deck.counts = true; const shown = () => { deck.fresh = true; video.requestVideoFrameCallback(shown); }; video.requestVideoFrameCallback(shown); }
+            video.addEventListener('error', () => { deck.bad = true; console.warn('QRTZ video: this file will not play here; the photo stands in'); });
+            // A recording without its length written in it (a browser's own recordings): going far past its end makes the player find the length.
+            video.addEventListener('loadedmetadata', () => { if (!isFinite(video.duration)) { try { video.currentTime = 1e7; } catch (e) { /* stays unknown */ } }
+                                                             else if (i > 0) this.send(deck, null, SETTINGS.video); });
+            video.addEventListener('durationchange', () => { if (isFinite(video.duration) && video.currentTime > video.duration - 0.05) { if (i > 0) this.send(deck, null, SETTINGS.video); else video.currentTime = 0; } });
+            video.src = this.url;
+            this.decks.push(deck);
+        }
+        if (this.on) this.play();
+    }
+    // Only the shown player plays. The other waits, paused, at its place: two players decoding at once, with a seek at every cut, cost
+    // the shown one about four of its thirty pictures a second (measured Dec 30, 2026), which is what felt like lag.
+    play() { const d = this.decks[this.live]; if (d) { const p = d.video.play(); if (p && p.catch) p.catch(() => {}); } this.playing = true; }
+    long(video) { return isFinite(video.duration) && video.duration > 0 ? video.duration : 0; }
+    usable(d) { return d && !d.bad && d.video.readyState >= 2 && d.video.videoWidth > 0 && !d.video.seeking; }
+    size() { const v = this.decks[this.live].video; return [v.videoWidth, v.videoHeight]; }
+    // The shown player's frame as a texture, or null when there is none to show (then the photo stands in).
+    frame() {
+        const d = this.decks[this.live], gl = this.gl;
+        this.newFrame = false; this.shownVideo = !!(d && !d.bad && (d.drawn || (d.video.readyState >= 2 && d.video.videoWidth)));
+        if (!d || d.bad || d.video.readyState < 2 || !d.video.videoWidth) return d && d.drawn && !d.bad ? d.texture : null;
+        if (d.drawn && d.counts && !d.fresh) return d.texture;            // the same picture as last time: nothing to send
+        try {
+            gl.bindTexture(gl.TEXTURE_2D, d.texture); gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, true);
+            gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, d.video);
+            d.drawn = true; d.fresh = false; this.newFrame = true;
+        } catch (e) { d.bad = true; console.warn('QRTZ video: its picture cannot be read here; the photo stands in'); }
+        gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, this.flip);
+        return d.bad ? null : d.texture;
+    }
+    // The share of the source's width and height that fills a picture of another shape (cover fit).
+    fit(source, picture) {
+        const a = source[0] / Math.max(source[1], 1), b = picture[0] / Math.max(picture[1], 1);
+        return a > b ? [b / a, 1] : [1, a / b];
+    }
+    // The take's framing, kept inside the source; it pushes in slowly while the take lasts.
+    crop(fit, video, cfg) {
+        const t = this.take, zoom = t.zoom * (1 + cfg.push_in * t.age), hx = 0.5 * fit[0] / zoom, hy = 0.5 * fit[1] / zoom;
+        return [hx + t.centre[0] * (1 - 2 * hx), hy + t.centre[1] * (1 - 2 * hy), zoom, 0];
+    }
+    // Keep this moment (at most `per_sec` a second): the newest frame goes into the oldest one's place. Returns the ring's texture.
+    keep(pass, now, source, crop, fit, cfg) {
+        const gl = this.gl, r = cfg.ring, cols = r.cols, rows = Math.ceil(r.frames / cols), w = cols * r.tile[0], h = rows * r.tile[1];
+        if (!this.ring || this.ring.width !== w || this.ring.height !== h) {
+            if (this.ring) { gl.deleteFramebuffer(this.ring.framebuffer); gl.deleteTexture(this.ring.texture); }
+            this.ring = makeTarget(gl, w, h); this.head = -1; this.have = 0; this.keptAt = -Infinity;
+        }
+        // A video's moments are kept as its pictures arrive (each one once, so what the looks play back does not judder); a photo's by the clock.
+        const due = this.shownVideo && this.decks[this.live].counts ? this.newFrame && now - this.keptAt >= 0.6 / Math.max(r.per_sec, 1) : now - this.keptAt >= 1 / Math.max(r.per_sec, 1);
+        if (now < this.keptAt || due) {
+            this.keptAt = now; this.head = (this.head + 1) % r.frames; this.have = Math.min(this.have + 1, r.frames);
+            const x = (this.head % cols) * r.tile[0], y = Math.floor(this.head / cols) * r.tile[1], blend = gl.isEnabled(gl.BLEND);
+            if (blend) gl.disable(gl.BLEND);
+            gl.enable(gl.SCISSOR_TEST); gl.scissor(x, y, r.tile[0], r.tile[1]);
+            pass.draw(this.ring.framebuffer, w, h, { uTile: [x, y, r.tile[0], r.tile[1]], uCrop: crop, uFit: fit }, { uSrc: source });
+            gl.disable(gl.SCISSOR_TEST);
+            if (blend) gl.enable(gl.BLEND);
+        }
+        return this.ring.texture;
+    }
+    // Where a waiting player goes: a few seconds on from the shown one (a jump cut), or anywhere in the file.
+    send(deck, shown, cfg) {
+        const v = deck.video, long = this.long(v);
+        if (!long) return;
+        let to = Math.random() * long;
+        if (shown && Math.random() < cfg.jump_share) to = shown.video.currentTime + cfg.jump_sec[0] + Math.random() * (cfg.jump_sec[1] - cfg.jump_sec[0]);
+        try { v.currentTime = ((to % long) + long) % long; } catch (e) { /* it stays where it is */ }
+    }
+    // A cut: another framing, another moment of the file, and how long this take lasts.
+    cut(cfg, energy) {
+        const t = this.take, lens = cfg.take_beats, video = this.decks.length > 0 && !this.decks[this.live].bad, z = video ? cfg.zoom : cfg.photo_zoom;
+        t.beats = lens[Math.min(lens.length - 1, Math.max(0, Math.floor((energy * 0.7 + Math.random() * 0.45) * lens.length)))];
+        t.age = 0; t.chance = Math.random(); t.zoom = z[0] + Math.random() * (z[1] - z[0]); t.centre = [Math.random(), Math.random()];
+        t.slit = Math.floor(Math.random() * 3);
+        t.panes = [cfg.panes.cols[0] + Math.floor(Math.random() * (cfg.panes.cols[1] - cfg.panes.cols[0] + 1)), cfg.panes.rows[0] + Math.floor(Math.random() * (cfg.panes.rows[1] - cfg.panes.rows[0] + 1))];
+        if (this.decks.length > 1) this.swap(cfg, true);
+        else if (this.decks.length === 1 && this.usable(this.decks[0])) this.send(this.decks[0], this.decks[0], cfg);
+        this.cuts++;
+    }
+    // Over to the other player: it plays on from where it waits, and the one left stops. `fresh`: the one left is sent to another
+    // moment of the file (it gets there while hidden); otherwise it keeps its place and its framing for a later return.
+    swap(cfg, fresh) {
+        if (this.decks.length < 2) return false;
+        const left = this.decks[this.live], other = this.decks[1 - this.live], t = this.take;
+        if (!this.usable(other)) return false;
+        left.kept = fresh ? null : { zoom: t.zoom, centre: t.centre.slice(), age: t.age };
+        this.live = 1 - this.live; other.fresh = true;
+        if (this.playing) { const p = other.video.play(); if (p && p.catch) p.catch(() => {}); }
+        left.video.pause();
+        if (fresh) this.send(left, other, cfg);
+        return true;
+    }
+    // A framing for the take: anywhere in the picture, wide or somewhere in the zoom range.
+    frameUp(cfg, wide) {
+        const t = this.take, video = this.decks.length > 0 && !this.decks[this.live].bad, z = video ? cfg.zoom : cfg.photo_zoom;
+        t.age = 0; t.zoom = wide ? z[0] : z[0] + Math.random() * (z[1] - z[0]); t.centre = [Math.random(), Math.random()];
+    }
+    // The director (Dec 30, 2026; the owner: "the video cuts is good but needs a bit more direction"): the cutting follows the music's
+    // phrases. Every `phrase_bars` bars, and on a drop, the mood is read off the music's energy and a sequence of that mood is picked:
+    // a look and a list of steps, each so many beats long. 'new': over to a moment of the file not yet seen; 'cross': back to the
+    // other thread where it was left (two moments cut against each other); 'punch': the same moment, closer; 'wide': the same
+    // moment, wide again; 'hold': no cut. Only 'new' makes a player seek, and it does that hidden.
+    direct(cfg, crossed, beat, dropped, first, energy) {
+        const dc = cfg.director, d = this.dir, t = this.take, any = (list) => list[Math.floor(Math.random() * list.length)];
+        if (crossed) d.left -= 1;
+        const phrase = first || dropped || !d.seq || (crossed && Math.floor(beat) === 0 && this.bars - d.bar >= dc.phrase_bars);
+        if (phrase) {
+            const mood = dropped ? 'drop' : energy < dc.calm_below ? 'calm' : energy > dc.high_above ? 'high' : 'mid';
+            // The test build's sample (test_build.experimental): fewer sequences and only the plain looks.
+            const sample = TEST_BUILD.experimental('video') && dc.sample ? dc.sample : null;
+            const names = (((sample && sample.moods) || dc.moods)[mood] || []).filter((n) => dc.sequences[n]), others = names.filter((n) => n !== d.name);
+            if (names.length) d.name = any(others.length ? others : names);
+            d.seq = dc.sequences[d.name] || { looks: ['cut'], steps: [['new', 16]] }; d.mood = mood; d.step = -1; d.left = 0; d.bar = this.bars;
+            const looks = (d.seq.looks || []).filter((n) => VideoCuts.LOOKS.includes(n) && cfg.looks.includes(n) && (!sample || (sample.looks || []).includes(n))), unlike = looks.filter((n) => n !== t.look);
+            const look = (unlike.length ? any(unlike) : looks[0]) || 'cut';
+            if (look !== t.look) { t.look = look; this.amount = 0; }
+            this.lookBar = this.bars;
+        }
+        // One beat ahead of a cut to the other player it is set running, still hidden, so it is in motion when it is cut to: from a
+        // standstill a player can take a quarter of a second to give its first picture, which showed as a freeze at the cut.
+        if (crossed && !phrase && this.decks.length > 1 && this.playing) {
+            const next = (d.seq.steps || [])[d.step + 1], ending = this.bars - d.bar >= dc.phrase_bars - 1 && Math.floor(beat) === SETTINGS.beats_per_bar - 1;
+            const other = this.decks[1 - this.live];
+            if (((d.left === 1 && next && (next[0] === 'new' || next[0] === 'cross')) || ending) && other.video.paused && this.usable(other)) { const p = other.video.play(); if (p && p.catch) p.catch(() => {}); }
+        }
+        if (!phrase && !(crossed && d.left <= 0)) return;
+        d.step++;
+        const step = (d.seq.steps || [])[d.step];
+        // Whatever happens now, the hidden player rests again unless this step goes over to it (it had its head start for nothing).
+        const rest = () => { const other = this.decks.length > 1 ? this.decks[1 - this.live] : null; if (other && !other.video.paused) other.video.pause(); };
+        if (!step) { d.left = Infinity; rest(); return; }     // the sequence is through: the take holds until the phrase ends
+        d.left = Math.max(step[1], 1);
+        let kind = step[0];
+        if (kind === 'hold') { rest(); return; }
+        t.chance = Math.random(); t.slit = Math.floor(Math.random() * 3);
+        t.panes = [cfg.panes.cols[0] + Math.floor(Math.random() * (cfg.panes.cols[1] - cfg.panes.cols[0] + 1)), cfg.panes.rows[0] + Math.floor(Math.random() * (cfg.panes.rows[1] - cfg.panes.rows[0] + 1))];
+        if (kind === 'new' || kind === 'cross') {
+            if (this.decks.length > 1) {
+                if (this.swap(cfg, kind === 'new')) {
+                    const kept = this.decks[this.live].kept;
+                    if (kind === 'cross' && kept) { t.zoom = kept.zoom; t.centre = kept.centre; t.age = kept.age; } else this.frameUp(cfg, false);
+                } else { kind = 'punch'; rest(); }             // the other player is not there yet: a closer framing instead
+            } else if (kind === 'new' || !this.decks.length) {
+                if (this.decks.length === 1 && this.usable(this.decks[0])) this.send(this.decks[0], this.decks[0], cfg);
+                this.frameUp(cfg, false);
+            } else kind = 'punch';
+        }
+        if (kind === 'wide') { rest(); this.frameUp(cfg, true); }
+        if (kind === 'punch') {
+            rest();
+            const video = this.decks.length > 0 && !this.decks[this.live].bad, z = video ? cfg.zoom : cfg.photo_zoom;
+            t.zoom = Math.min(t.zoom * (1 + cfg.push_in * t.age) * dc.punch_step, z[1] * dc.punch_max); t.age = 0;
+            t.centre = t.centre.map((c) => Math.min(Math.max(c + (Math.random() * 2 - 1) * dc.punch_nudge, 0), 1));
+        }
+        this.cuts++;
+    }
+    // Another look: `cut_share` of the time the plain footage, otherwise one of the others, never the same twice running.
+    relook(cfg) {
+        const looks = cfg.looks.filter((n) => VideoCuts.LOOKS.includes(n)), others = looks.filter((n) => n !== 'cut' && n !== this.take.look);
+        this.take.look = (looks.includes('cut') && this.take.look !== 'cut' && Math.random() < cfg.cut_share) || !others.length ? (looks.includes('cut') ? 'cut' : looks[0] || 'cut') : others[Math.floor(Math.random() * others.length)];
+        this.lookBar = this.bars; this.amount = 0;
+    }
+    update(on, step, music, cfg) {
+        if (!on) { if (this.playing) { for (const d of this.decks) d.video.pause(); this.playing = false; } this.on = false; return; }
+        const first = !this.on; this.on = true;
+        if (!this.playing && this.decks.length) this.play();
+        // The beat within the bar; with no tempo to go by, 120 a minute.
+        const per = SETTINGS.beats_per_bar, phase = music.barPhase;
+        this.still = phase === this.phaseWas ? (this.still || 0) + step : 0; this.phaseWas = phase;
+        this.free = ((this.free || 0) + step * 2) % per;
+        const beat = this.still < 0.5 ? phase * per : this.free, was = this.beatWas === undefined ? beat : this.beatWas;
+        const crossed = Math.floor(beat) !== Math.floor(was); this.beatWas = beat;
+        if (crossed) { this.take.beats -= 1; if (Math.floor(beat) === 0) this.bars++; }
+        this.take.age += step;
+        const drop = music.burst > 0.5, dropped = drop && !this.dropWas; this.dropWas = drop;
+        const energy = Math.min(Math.max(music.energy, 0), 1);
+        if (cfg.director && cfg.director.on > 0) this.direct(cfg, crossed, beat, dropped, first, energy);
+        else {
+            let cutNow = first;
+            if (first || dropped || (crossed && Math.floor(beat) === 0 && this.bars - this.lookBar >= cfg.look_bars)) { this.relook(cfg); cutNow = true; }
+            if (crossed && this.take.beats <= 0) cutNow = true;
+            if (cutNow && (first || this.take.age >= cfg.take_min_sec)) this.cut(cfg, energy);
+        }
+        // How strong the look is: it comes in after each change of look, and is fuller when the music is (never a jump).
+        const want = cfg.amount_quiet + (1 - cfg.amount_quiet) * energy;
+        this.amount += (want - this.amount) * (1 - Math.exp(-step / Math.max(cfg.amount_sec, 0.01)));
+        // The stutter: forward and back over the last moments, `per_beat` times a beat, as a smooth swing.
+        this.wave = (this.wave + step * (this.still < 0.5 ? 0 : 2) * cfg.stutter.per_beat) % 1;
+        const swing = this.still < 0.5 ? (beat * cfg.stutter.per_beat) % 1 : this.wave;
+        this.stutter = cfg.stutter.back * this.amount * (0.5 - 0.5 * Math.cos(swing * 2 * Math.PI));
+    }
+}
+VideoCuts.LOOKS = ['cut', 'stutter', 'slit', 'lines', 'echo', 'panes', 'feedback'];
+
+class FunMaze {
+    constructor(gl) { this.gl = gl; this.texture = gl.createTexture(); this.walker = null; this.deadGap = 0; this.make(8, 0.1); }
+    cellAt(i, j) { const n = this.n; return (((j % n) + n) % n) * n + (((i % n) + n) % n); }
+    // The cell that keeps the wall on the way out of cell (i, j) toward (a, b), and which of its edges that is (0 its +x edge, 1 its +z edge).
+    edge(i, j, a, b) { const n = this.n, w = (v) => ((v % n) + n) % n; return a === 1 ? [w(i), w(j), 0] : a === -1 ? [w(i - 1), w(j), 0] : b === 1 ? [w(i), w(j), 1] : [w(i), w(j - 1), 1]; }
+    wall(i, j, a, b) { const [x, z, axis] = this.edge(i, j, a, b); return (axis ? this.wz : this.wx)[z * this.n + x] > 0; }
+    open(i, j, a, b) { const [x, z, axis] = this.edge(i, j, a, b); (axis ? this.wz : this.wx)[z * this.n + x] = 0; this.upload(); }
+    // A new maze: every cell walled in, then one winding way carved through all of them (it goes on from the newest cell, or,
+    // `branchy` of the time, from any cell it has reached: more side ways and dead ends), then `loops` of the walls left taken out.
+    make(size, loops, branchy = 0) {
+        const n = this.n = Math.max(Math.round(size) || 8, 4), wx = this.wx = new Uint8Array(n * n).fill(1), wz = this.wz = new Uint8Array(n * n).fill(1), seen = new Uint8Array(n * n);
+        const ways = [[1, 0], [-1, 0], [0, 1], [0, -1]], stack = [[0, 0]]; seen[0] = 1;
+        while (stack.length) {
+            const at = Math.random() < branchy ? Math.floor(Math.random() * stack.length) : stack.length - 1;
+            const [i, j] = stack[at], free = ways.filter(([a, b]) => !seen[this.cellAt(i + a, j + b)]);
+            if (!free.length) { stack.splice(at, 1); continue; }
+            const [a, b] = free[Math.floor(Math.random() * free.length)], [x, z, axis] = this.edge(i, j, a, b);
+            (axis ? wz : wx)[z * n + x] = 0; seen[this.cellAt(i + a, j + b)] = 1; stack.push([i + a, j + b]);
+        }
+        for (let k = 0; k < n * n; k++) { if (Math.random() < loops) wx[k] = 0; if (Math.random() < loops) wz[k] = 0; }
+        this.upload();
+    }
+    upload() {
+        const gl = this.gl, n = this.n, data = new Uint8Array(n * n * 4);
+        for (let k = 0; k < n * n; k++) { data[k * 4] = this.wx[k] * 255; data[k * 4 + 1] = this.wz[k] * 255; data[k * 4 + 3] = 255; }
+        const flip = gl.getParameter(gl.UNPACK_FLIP_Y_WEBGL), pre = gl.getParameter(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL);
+        gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false); gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false);
+        gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, this.texture);
+        gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, n, n, 0, gl.RGBA, gl.UNSIGNED_BYTE, data);
+        for (const [k, v] of [[gl.TEXTURE_MIN_FILTER, gl.NEAREST], [gl.TEXTURE_MAG_FILTER, gl.NEAREST], [gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE], [gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE]]) gl.texParameteri(gl.TEXTURE_2D, k, v);
+        gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, flip); gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, pre);
+    }
+    // The way on from cell (i, j), having come in along (a, b): an open way that is not the way back; none at a dead end.
+    choose(i, j, a, b) {
+        const w = this.walker; let ways = [[1, 0], [-1, 0], [0, 1], [0, -1]].filter(([x, z]) => !(x === -a && z === -b) && !this.wall(i, j, x, z));
+        if (!ways.length) return null;
+        // Soon after a dead end it does not walk straight into the next one, where there is another way: trapped now and then, not all the time.
+        if (ways.length > 1 && w.sinceDead < this.deadGap) {
+            const on = ways.filter(([x, z]) => [[1, 0], [-1, 0], [0, 1], [0, -1]].some(([p, q]) => !(p === -x && q === -z) && !this.wall(i + x, j + z, p, q)));
+            if (on.length) ways = on;
+        }
+        if (Math.random() < 0.2) return ways[Math.floor(Math.random() * ways.length)];
+        return ways.map((d) => [(w.seen.get(this.cellAt(i + d[0], j + d[1])) ?? -1e9) + Math.random(), d]).sort((p, q) => p[0] - q[0])[0][1];
+    }
+    start() {
+        const n = this.n; let i = 0, j = 0, d = null; this.walker = { seen: new Map(), steps: 0, sinceDead: 1e9 };
+        for (let tries = 0; tries < 200 && !d; tries++) { i = Math.floor(Math.random() * n); j = Math.floor(Math.random() * n); d = this.choose(i, j, 0, 0); }
+        d = d || [1, 0];
+        Object.assign(this.walker, { i, j, d, t: 0, next: this.choose(i + d[0], j + d[1], d[0], d[1]), mode: 'walk', wait: 0, door: null, turn: null,
+                                     heading: Math.atan2(d[0], d[1]), trap: 0, phase: 0, glance: 0, gem: null, pos: [(i + 0.5) * 1, (j + 0.5) * 1], deadEnds: 0, doors: 0, turns: 0 });
+    }
+    // One frame. `far`: how far the music walked it on, in the maze's units; `ahead`: how far ahead the crystal floats.
+    update(dt, far, cfg, ahead, dropped) {
+        const w = this.walker, S = cfg.cell;
+        this.deadGap = cfg.dead_end_gap_sec || 0; w.sinceDead = w.mode === 'walk' ? w.sinceDead + dt : 0;
+        if (w.mode === 'walk') {
+            w.t += far / S;
+            if (!w.next && w.t >= cfg.stop_at) { w.t = cfg.stop_at; w.mode = 'trapped'; w.wait = cfg.trapped_sec; w.phase = 0; w.deadEnds += 1; }
+            else if (w.t >= 1) {
+                w.i += w.d[0]; w.j += w.d[1]; w.t -= 1; w.steps += 1; w.seen.set(this.cellAt(w.i, w.j), w.steps);
+                w.d = w.next; w.next = this.choose(w.i + w.d[0], w.j + w.d[1], w.d[0], w.d[1]);
+            }
+        } else if (w.mode === 'trapped') {
+            w.wait -= dt;
+            if (dropped || w.wait <= 0) {
+                if (dropped || Math.random() < cfg.door_chance) { w.mode = 'door'; w.doors += 1; w.door = { edge: this.edge(w.i + w.d[0], w.j + w.d[1], w.d[0], w.d[1]), open: 0 }; }
+                else { w.mode = 'turn'; w.turns += 1; w.turn = { t: 0, from: Math.atan2(w.d[0], w.d[1]), way: Math.random() < 0.5 ? 1 : -1, gap: (cfg.gem_reach - w.t) * S }; }
+            }
+        } else if (w.mode === 'door') {
+            w.door.open = Math.min(w.door.open + dt / Math.max(cfg.door_sec, 0.1), 1);
+            if (w.door.open >= 1) { this.open(w.i + w.d[0], w.j + w.d[1], w.d[0], w.d[1]); w.door = null; w.next = w.d.slice(); w.mode = 'walk'; }
+        } else {
+            w.turn.t = Math.min(w.turn.t + dt / Math.max(cfg.turn_round_sec, 0.1), 1);
+            if (w.turn.t >= 1) {                         // round: it walks back the way it came
+                w.i += w.d[0]; w.j += w.d[1]; w.d = [-w.d[0], -w.d[1]]; w.t = 1 - w.t; w.turn = null; w.mode = 'walk';
+                w.next = this.choose(w.i + w.d[0], w.j + w.d[1], w.d[0], w.d[1]);
+            }
+        }
+        const pos = [(w.i + 0.5 + w.d[0] * w.t) * S, (w.j + 0.5 + w.d[1] * w.t) * S];
+        // The crystal floats on ahead along the way, round the corner first; at a dead end it waits by the far mirror; and when
+        // the walker turns round it swings round the walker to be ahead again.
+        let gemTo;
+        if (w.mode === 'turn') {
+            const e = ease(w.turn.t), a = w.turn.from + w.turn.way * Math.PI * e, r = w.turn.gap + (ahead - w.turn.gap) * e;
+            gemTo = [pos[0] + Math.sin(a) * r, pos[1] + Math.cos(a) * r];
+        } else {
+            const p = w.t + ahead / S;
+            if (p <= 1 || !w.next) { const q = Math.min(p, w.next ? 1 : cfg.gem_reach); gemTo = [(w.i + 0.5 + w.d[0] * q) * S, (w.j + 0.5 + w.d[1] * q) * S]; }
+            else gemTo = [(w.i + w.d[0] + 0.5 + w.next[0] * (p - 1)) * S, (w.j + w.d[1] + 0.5 + w.next[1] * (p - 1)) * S];
+        }
+        w.gem = w.gem ? [follow(w.gem[0], gemTo[0], dt, cfg.gem_sec), follow(w.gem[1], gemTo[1], dt, cfg.gem_sec)] : gemTo;
+        // The walker looks at the crystal, so its head turns into each corner as the crystal goes round it.
+        let turn = Math.atan2(w.gem[0] - pos[0], w.gem[1] - pos[1]) - w.heading; turn -= 2 * Math.PI * Math.round(turn / (2 * Math.PI));
+        w.heading += turn * (1 - Math.exp(-dt / Math.max(cfg.turn_sec, 0.01)));
+        // Trapped, it looks left and right.
+        const held = w.mode === 'trapped' || w.mode === 'door';
+        w.trap = follow(w.trap, held ? 1 : 0, dt, 0.5); if (held) w.phase += dt * 2 * Math.PI / Math.max(cfg.trapped_sec, 0.2);
+        w.glance = cfg.trapped_look * w.trap * Math.sin(w.phase);
+        w.pos = pos;
+    }
+}
+
+class LandTrip {
+    constructor(cfg) {
+        this.cfg = cfg; this.bar = null; this.hold = 0; this.glide = 1; this.at = 0; this.away = true;
+        this.from = this.values(0); this.to = this.from; this.now = Object.assign({}, this.from);
+        this.live = [0, 0, 0]; this.energy = 0; this.rush = 0; this.side = 0; this.lean = 0; this.auroraAt = 0; this.speed = 1; this.lastBurst = 0;
+    }
+    count() { const c = this.cfg; return c.journey > 0 && Array.isArray(c.places) ? c.places.length : 0; }
+    // A place's numbers: the scene's own, with what the place changes.
+    values(i) {
+        const c = this.cfg, place = (this.count() && c.places[i]) || {};
+        const v = { horizon: c.horizon, lift: c.lift, zoom: 1, speed: 1, bank: 0, drift: 0, sun: c.sun, sun_x: 0, sun_y: 0, stars: c.stars, aurora: 0, mist: c.mist,
+                    water: c.water, peak: c.peak, snow: c.snow || 0, crag: c.crag || 0, step: 0, line_light: c.line_light, body: c.body, haze: c.haze, far_hills: c.far_hills,
+                    crystal_above: c.crystal_above, crystal_far: c.crystal_far };
+        for (const k in v) if (typeof place[k] === 'number') v[k] = place[k];
+        return v;
+    }
+    hop() { const b = this.cfg.journey_bars; return Array.isArray(b) ? b[0] + Math.random() * (b[1] - b[0]) : Math.max(b || 16, 1); }
+    // Where the valley runs at a depth counted from the start of the land, in land units to the right of the middle (as SoundLand writes it).
+    valleyAt(depth) { const c = this.cfg; return c.valley_wander * (SoundLand.wander(depth * 0.13, 3.5) - 0.5) * c.span; }
+    // bar: the scene's bar count; levels: the sound's bass, mids and treble; burst: a drop, 0 to 1; showing: the scene is on screen;
+    // scroll: how far the land has slid.
+    update(dt, bar, bpm, levels, burst, showing, scroll) {
+        const c = this.cfg, n = this.count(), full = [c.full.bass, c.full.mids, c.full.treble], lv = [levels.bass, levels.mids, levels.treble];
+        for (let i = 0; i < 3; i++) {
+            const v = Math.min(Math.max((lv[i] || 0) / Math.max(full[i], 0.01), 0), 1);
+            this.live[i] = follow(this.live[i], v, dt, v > this.live[i] ? c.swell_up_sec : c.swell_down_sec);
+        }
+        this.energy = follow(this.energy, (this.live[0] + this.live[1]) / 2, dt, c.speed_sec);
+        const hit = Math.min(Math.max(burst || 0, 0), 1);
+        this.rush = follow(this.rush, hit, dt, hit > this.rush ? c.rush_in_sec : c.rush_out_sec);
+        const dropped = hit > 0.5 && this.lastBurst <= 0.5; this.lastBurst = hit;
+        if (!showing) { this.away = true; return; }
+        if (this.away) {               // the scene comes on: it starts at a place of its own choosing
+            this.away = false; this.bar = bar; this.hold = this.hop(); this.at = n ? Math.floor(Math.random() * n) : 0;
+            this.from = this.to = this.values(this.at); this.glide = 1;
+        } else if (n > 1 && (bar - this.bar >= this.hold || dropped)) {
+            this.bar = bar; this.hold = this.hop(); this.from = Object.assign({}, this.now);
+            this.at = (this.at + 1 + Math.floor(Math.random() * (n - 1))) % n; this.to = this.values(this.at); this.glide = 0;
+        }
+        const glideSec = Math.max(c.journey_glide_bars, 0.1) * SETTINGS.beats_per_bar * 60 / Math.max(bpm || 120, 40);
+        this.glide = Math.min(this.glide + dt / glideSec, 1);
+        const t = ease(this.glide);
+        for (const k in this.to) this.now[k] = this.from[k] + (this.to[k] - this.from[k]) * t;
+        this.speed = this.now.speed * (1 - c.speed_swing + 2 * c.speed_swing * this.energy) * (1 + c.rush * this.rush);
+        // The camera keeps over the valley, looking a little ahead, and leans into its turns.
+        const ahead = (scroll || 0) + c.follow_ahead, before = this.side;
+        this.drift = (this.drift || 0) + dt * this.now.drift * this.speed;
+        this.side = this.drift + (c.follow_valley > 0 ? c.follow_valley * this.valleyAt(ahead) : 0);
+        const turning = dt > 0 ? (this.side - before) / dt : 0;
+        this.lean = follow(this.lean, Math.min(Math.max(-c.bank_turn * turning, -c.bank_most), c.bank_most), dt, c.bank_sec);
+        this.auroraAt = (this.auroraAt + dt * (0.25 + 1.3 * this.live[1])) % (Math.PI * 200);
     }
 }
 class Cymatics {
@@ -3840,7 +4772,7 @@ class FibreSpray {
             this.tips = this.build(cutAs(C.FIBRE_SPRAY_VERTEX, 'TIPS'), cutAs(C.FIBRE_SPRAY, 'TIPS'));
             this.parts = [this.strands, this.tips];
         }
-        this.back = new Pass(gl, C.FIBRE_BACK, true);
+        this.back = new Pass(gl, (own && own.back) || C.FIBRE_BACK, true);      // own.back: that scene's own backdrop (the Garden's ground)
         this.crystal = new Pass(gl, cutAs(C.FIBRE_BACK, 'CRYSTAL'), true);
         this.vertices = gl.createVertexArray();
         this.maxPoint = gl.getParameter(gl.ALIASED_POINT_SIZE_RANGE)[1];
@@ -4136,12 +5068,19 @@ class Demo {
         // (Dec 29, 2026) No scene's shader is waited for at start-up any more: the scene on screen gets its own first, the rest follow
         // in the background, and a scene that is not built yet is not changed to (sceneReady).
         this.scenePasses = { flow: new Pass(gl, C.FLOW, true), mandala: new Pass(gl, C.MANDALA, true), prism: new Pass(gl, C.PRISM_SCENE, true), cymatics: new Pass(gl, C.CYMATICS, true),
-                             topography: new Pass(gl, C.TOPOGRAPHY, true), drip: new Pass(gl, C.DRIP, true), liquid: new Pass(gl, C.LIQUID, true), terrain: new Pass(gl, C.TERRAIN, true), vortex: new Pass(gl, C.VORTEX, true), city: new Pass(gl, C.CITY, true), door: new Pass(gl, C.DOOR, true), pipes: new Pass(gl, C.FIBRE, true), shadows: new Pass(gl, C.SHADOWS, true), funhouse: new Pass(gl, C.FUNHOUSE, true), supernova: new Pass(gl, C.SUPERNOVA, true), ink: new Pass(gl, C.INK, true), doodle: new Pass(gl, C.DOODLE, true) };
+                             topography: new Pass(gl, C.TOPOGRAPHY, true), drip: new Pass(gl, C.DRIP, true), liquid: new Pass(gl, C.LIQUID, true), terrain: new Pass(gl, C.TERRAIN, true), vortex: new Pass(gl, C.VORTEX, true), city: new Pass(gl, C.CITY, true), door: new Pass(gl, C.DOOR, true), pipes: new Pass(gl, C.FIBRE, true), shadows: new Pass(gl, C.SHADOWS, true), funhouse: new Pass(gl, C.FUNHOUSE, true), video: new Pass(gl, C.VIDEO, true), oil: new Pass(gl, C.OIL, true), supernova: new Pass(gl, C.SUPERNOVA, true), ink: new Pass(gl, C.INK, true), doodle: new Pass(gl, C.DOODLE, true) };
         this.inkSimPass = new Pass(gl, C.INK_SIM, true);   // the Ink scene's fluid (D54); made when the scene is first wanted
         this.fibreSpray = new FibreSpray(gl, C);           // Fibre optics as real strands (Dec 28, 2026); its shaders build in the background
         // The Garden (D89): its plants are points of light drawn the same way; its clock, its camera and the kick on its way up the stems.
-        this.gardenSpray = new FibreSpray(gl, C, { vertex: C.GARDEN_VERTEX, fragment: C.GARDEN_POINT });
+        this.gardenSpray = new FibreSpray(gl, C, { vertex: C.GARDEN_VERTEX, fragment: C.GARDEN_POINT, back: C.GARDEN_BACK });
         this.scenePasses.garden = new Pass(gl, C.FIBRE_BACK, true);
+        // Fibre optics as a circuit (Dec 30, 2026): a lead wire that grows a joint on every beat, with the camera at its tip. joints: the
+        // lead wire's joints still drawn (x, y in cells of the board, d the heading it arrives with, in eighths of a turn), the first of them
+        // numbered `first`; head: how far it has grown, in joints; start: the joint the network starts from (coming to the scene, it starts over).
+        this.circuitSpray = new FibreSpray(gl, C, { vertex: C.CIRCUIT_VERTEX, fragment: C.GARDEN_POINT });
+        this.circuitState = { joints: [{ x: 0, y: 0, d: 0 }, { x: 3, y: 0, d: 0 }], first: 0, start: 0, head: 0.5, target: 0.5, main: 0, untilBend: 12, sinceBeat: 0, beats: 0, lastBurst: 0,
+                              flex: [0, 0, 0, 0], kick: new KickWind(), travel: 0, travelTo: 0, colorTurn: 0, yaw: 0.9, way: 1, wayTo: 1, at: [1.5, 0], back: [-1, 0], wide: false, seen: null,
+                              to: { pitch: 0.45, dist: 1.4, lens: 1.3, back: 0 }, mid: { pitch: 0.45, dist: 1.4, lens: 1.3, back: 0 }, cam: { pitch: 0.45, dist: 1.4, lens: 1.3, back: 0 } };
         this.gardenState = { clock: 0, target: 0, sinceBeat: 0, beats: 0, lastBurst: 0, burst: 0, mids: 0, colorTurn: 0, yaw: 0, way: 1, wayTo: 1, kick: new KickWind(), flex: [0, 0, 0, 0],
                              to: { pitch: 0.3, dist: 2.6, zoom: 0.85, focus: 0 }, mid: { pitch: 0.3, dist: 2.6, zoom: 0.85, focus: 0 }, cam: { pitch: 0.3, dist: 2.6, zoom: 0.85, focus: 0 } };
         this.ink = null; this.inkBare = null;
@@ -4162,21 +5101,33 @@ class Demo {
         this.novaState = { on: false, seed: Math.random() * 90, dir: 1, since: 1e4, barsSince: 0, charge: 0, armedFor: 0, own: false, dropped: false, lastBar: null,
                            travel: 0, speed: 0, roll: 0, rollRate: 0, clock: 0, bass: 0, mids: 0, bloom: 0 };
         // The Funhouse scene's walk (D81): where the camera is, its head, and which funhouse this is.
+        this.oilPaintPass = new Pass(gl, C.OIL_PAINT, true); this.oil = null;   // the Oil painting scene (Dec 30, 2026): a frame of painting, and the canvas the paint is kept on
+        this.videoCuts = new VideoCuts(gl);                // the Video cuts scene (Dec 30, 2026): the linked video's players, its cuts and its kept moments
+        this.videoKeepPass = new Pass(gl, C.VIDEO_KEEP); this.videoOutPass = new Pass(gl, C.VIDEO_OUT);
+        this.funMaze = new FunMaze(gl);                    // the Funhouse's maze of mirrors (Dec 29, 2026)
+        this.shadowDance = new ShadowDance(gl);            // the Shadow dancers' puppeteer (Dec 29, 2026)
         this.funState = { on: false, seedA: Math.random() * 90, seedB: 0, melt: 0, melting: false, dropped: false, clock: 0, bass: 0, mids: 0, bow: 0, at: 0, panel: 0, aside: 0, yaw: 0, tip: 0, roll: 0 };
         this.fibreState = { travel: 0, travelTo: 0, turn: 0, bass: 0, mids: 0, energy: 0, beats: 0, lastBurst: 0,
                             // the spray (Dec 28, 2026): the kick on its way along the strands, the drop, the colours' turn, the form held and the one it melts into
+                            // the ride (Dec 29, 2026): where it is in its round (the tree, drawing back, the cable leading, the tree blooming) and the numbers the shader gets
+                            ride: { phase: 'off', showing: false, t: 0, beats: 0, x: 0, y: 0, z: 0, zTo: 0, k: 0, wide: 0, wCam: 0, w: 0 },
                             kick: new KickWind(), flex: [0, 0, 0, 0], burstNow: 0, colorTurn: 0, form: null, formFrom: null, formTo: null, formNow: null, formMix: 1, formBeats: 0,
                             to: { pitch: 0.25, roll: 0, zoom: 1, px: 0, py: 0, focus: 0 }, mid: { pitch: 0.25, roll: 0, zoom: 1, px: 0, py: 0, focus: 0 }, cam: { pitch: 0.25, roll: 0, zoom: 1, px: 0, py: 0, focus: 0 } };
         this.pipesState = { grow: 0, growTo: 0, tail: 0, seed: 0, phase: 'grow', hold: 0, turn: 0, bass: 0, mids: 0, lastBurst: 0 };
         this.live = { bass: 0, mids: 0, treble: 0 }; this.livePeak = { bass: 0, mids: 0, treble: 0 };
         this.doorState = { energy: 0, rush: 0, swell: 0, kick: 0, punch: 0, lean: 0, leanTo: 0, side: 1,  star: 0, hop: 0, hopTo: 0, zoom: -1, away: 99, seen: -99, spin: 0, spinTo: 0, bass: 0, mids: 0, drift: 0, walls: 0, stream: 0, waveAt: 99, ring: 9, beats: 0, art: null, own: false, levels: [0, 0, 0], land: 0, pulse: 99 };
+        this.cityTrip = new PlaceTrip(['eye', 'look', 'sway', 'lens', 'tall', 'floor', 'lamps', 'neon', 'puddles', 'stars', 'haze', 'sky', 'lit', 'meter', 'mirror', 'reach', 'side', 'turn']);   // the Skyline's districts (Dec 29, 2026)
         this.cityState = { bands: new Array(16).fill(0), peak: 0.2, a: 0, b: 0, morph: 1, at: 0, bar: null, travel: 0, bass: 0 };
         // Topo lines and Sound terrain: how the picture behind moves and how the lines are drawn, changing every few bars.
         this.landShow = { a: 0, b: 0, morph: 1, at: 0, look: 0, bar: null, slide: 0, time: 0, side: 0, levels: [0, 0, 0], width: 1, dash: 0, sweep: 0, waveAt: 99, wave: 0, roll: 0, rollPhase: 0 };
         this.liquidState = { a: 0, b: 0, morph: 1, at: 0, bar: null, bass: 0, dropped: false };    // the Liquid glass scene's form (D25)
-        this.vortexState = { spin: 0, last: null, bass: 0, from: [0, 0], to: [0, 0], morphs: [1, 1], spins: [0, 0], rates: [1, -1], move: 0, turns: 0, bar: null, moveBar: null,
+        this.gridTrip = new PlaceTrip(['cam_lean', 'cam_lean_min', 'cam_travel', 'block_tall', 'cam_haze', 'cam_haze_light']);     // Grid's camera places (Dec 30, 2026)
+        this.topoTrip = new PlaceTrip(['cam', 'hor', 'lift', 'sea', 'crag', 'far', 'speed', 'weave', 'crystal_far']);     // Contour lines' flight: its places (Dec 30, 2026)
+        this.vortexTrip = new PlaceTrip(['top', 'side', 'lift', 'roll', 'zoom']);     // the Particle vortex's camera places (Dec 29, 2026)
+        this.vortexState = { gemFrom: [0, 0], gemTo: [0, 0], spin: 0, last: null, bass: 0, from: [0, 0], to: [0, 0], morphs: [1, 1], spins: [0, 0], rates: [1, -1], move: 0, turns: 0, bar: null, moveBar: null,
                              breath: 0, sway: 0, rush: 0, twist: 0, dropped: false };     // the Twin vortex scene's rings (D24)
         this.soundLand = new SoundLand(gl, SETTINGS.terrain);     // the Sound terrain scene's land (D20)
+        this.landTrip = new LandTrip(SETTINGS.terrain);           // its journey from place to place, and the live music in the land (Dec 29, 2026)
         this.movePass = new Pass(gl, C.PICTURE_MOVE);               // the Dive and Orbit moves (D39)
         this.moves = { dive: { on: false, z: 0, bars: 0, to: null, speed: 0 }, orbit: { t: null, hurry: false } };
         this.cymatics = new Cymatics(SETTINGS.cymatics);
@@ -4210,8 +5161,10 @@ class Demo {
         // drawn into a small square image once a frame (topoLandPass), and the slabs read it.
         this.topoLandPass = new Pass(gl, C.TOPO_LAND);
         this.topoPass = new Pass(gl, C.TOPO, true);
+        // Until that shader is built the Layers crystal waits (Motion.readyFor); asked for, it goes to the front of the line.
+        this.crystalReady = (name, wanted) => { if (name !== 'layers' || this.topoPass.ready()) return true; if (wanted && !this.topoPass.failed) Pass.sooner([this.topoPass]); return false; };
         this.mood = new Mood(SETTINGS.mood);
-        this.terrain = new Terrain(SETTINGS.topo);
+        this.terrain = new Terrain(SETTINGS.topo, true);
         this.land = this.makeLand(Math.min(Math.max(Math.round(SETTINGS.topo.land_size), 64), 2048));
         // The Topography scene (D41): its own run of lands and its own land image.
         this.topoScene = { terrain: new Terrain(Object.assign({}, SETTINGS.topo, { hold_bars: SETTINGS.topography.hold_bars, morph_bars: SETTINGS.topography.morph_bars })),
@@ -4244,6 +5197,7 @@ class Demo {
         this.deckPasses = { oil_slick: new Pass(gl, C.OIL_SLICK), prism_rays: new Pass(gl, C.PRISM_RAYS), kaleidoscope: new Pass(gl, C.KALEIDOSCOPE), fluted: new Pass(gl, C.FLUTED), cut_glass: new Pass(gl, C.CUT_GLASS), infinity: new Pass(gl, C.INFINITY), ripples: new Pass(gl, C.RIPPLES) };
         this.sound = this.program ? this.program.sound : new Sound();
         this.motion = new CrystalMotion();
+        this.motion.readyFor = this.crystalReady;
         this.clock = new SceneClock();
         this.deck = new Deck();
         this.paint = SETTINGS.mandala.paint_colors.map(hexColor);
@@ -4439,7 +5393,8 @@ class Demo {
         // setting on: a computer that can't keep up at its view's size won't at a bigger one.)
         const floor = this.clipFloor;
         this.clipRaised = false;
-        if (floor && floor.height > 0 && !this.recording && width > 0 && height > 0 && lightStep === 0) {
+        // (Nor while the speed test holds the size, sizeHeld: it times the picture at the size it names.)
+        if (floor && floor.height > 0 && !this.recording && !this.sizeHeld && width > 0 && height > 0 && lightStep === 0) {
             const shown = Math.min(height, width / floor.aspect);
             if (shown < floor.height) {
                 const up = Math.max(Math.min(floor.height / shown, 4096 / Math.max(width, height)), 1);
@@ -4513,6 +5468,8 @@ class Demo {
         return true;
     }
     hideName() { const n = SETTINGS.name; if (this.nameBars !== null) this.nameBars = Math.max(this.nameBars, n.show_bars - Math.min(this.nameBars, n.fade_bars)); }
+    // The show ends at once, with no fade: for when there is nothing left to draw (the logo taken away, no name typed).
+    endName() { this.nameBars = null; }
     get nameShowing() { return this.nameBars !== null; }
     // The name or logo, drawn for a picture this size and sent to the graphics chip (only when it changed).
     drawName(width, height) {
@@ -4617,14 +5574,32 @@ class Demo {
         const at = k >= 1 ? (z < 0 ? 0 : long + far) : z + mix(lead, 0.9 * far, k), m = middle(at);
         return [mix(m[0] + weave[0], 0, k) + 0.9 * up * Math.sin(k * 2 * Math.PI), mix(m[1] + weave[1], 1.2, k) + 1.3 * up, at - back];
     }
+    // The circuit's lead wire grows one joint: it keeps on or turns an eighth of a turn, never more than a quarter turn off its
+    // main way, which itself bends an eighth now and then, so the network runs in wide curves and never back over itself.
+    circuitGrow(cs, cc) {
+        const last = cs.joints[cs.joints.length - 1], every = cc.bend_every || [12, 12], cells = cc.step_cells || [3, 3];
+        if (--cs.untilBend <= 0) { cs.main += Math.random() < 0.5 ? -1 : 1; cs.untilBend = Math.round(every[0] + (every[1] - every[0]) * Math.random()); }
+        const turn = Math.random() < cc.turn_chance ? (Math.random() < 0.5 ? -1 : 1) : 0;
+        let d = last.d + turn;
+        if (d - cs.main > 2) d = last.d - 1; else if (cs.main - d > 2) d = last.d + 1;
+        const len = Math.max(Math.round(cells[0] + (cells[1] - cells[0]) * Math.random()), 1), a = d * Math.PI / 4;
+        cs.joints.push({ x: last.x + Math.round(Math.cos(a)) * len, y: last.y + Math.round(Math.sin(a)) * len, d });
+    }
+    // A shot for the circuit's camera: close on the wire's tip, or drawn back and up over the network.
+    circuitShot(cc, wide) {
+        const shot = (wide ? cc.wide : cc.close) || {}, pick = (range) => range[0] + (range[1] - range[0]) * Math.random();
+        return { pitch: pick(shot.pitch || [0.5, 0.5]), dist: pick(shot.dist || [2, 2]), lens: shot.lens || 1.3, back: shot.look_back || 0 };
+    }
     // Is a scene ready to be shown? One whose shader is still being built in the background is not, nor is the
     // Wheel door before its artwork is in; the scene on screen stays until it is. (One that failed to build doesn't hold up the rest.)
     sceneReady(name) {
         // A scene that is asked for has its shaders built next (they may still be held back in the first seconds after opening).
-        Pass.sooner(name === 'door' ? [this.scenePasses.door, this.doorLandPass, this.doorRidePass, this.doorFrontPass, this.doorSkyPass, this.doorCardsPass] : [this.scenePasses[name], name === 'ink' ? this.inkSimPass : null, name === 'drip' ? this.dripSimPass : null]);
+        Pass.sooner(name === 'door' ? [this.scenePasses.door, this.doorLandPass, this.doorRidePass, this.doorFrontPass, this.doorSkyPass, this.doorCardsPass] : [this.scenePasses[name], name === 'ink' ? this.inkSimPass : null, name === 'oil' ? this.oilPaintPass : null, name === 'drip' ? this.dripSimPass : null, name === 'garden' ? this.gardenSpray.back : null, name === 'garden' ? this.gardenSpray.crystal : null,
+                                                                                                                                                              name === 'pipes' ? this.circuitSpray.back : null, name === 'pipes' ? this.circuitSpray.crystal : null]);
         if (name === 'door' && !this.doorState.art) this.doorState.art = this.doorArt();
         if (name === 'ink' && !this.inkSimPass.ready() && !this.inkSimPass.failed) return false;
         if (name === 'drip' && !this.dripSimPass.ready() && !this.dripSimPass.failed) return false;
+        if (name === 'oil' && !this.oilPaintPass.ready() && !this.oilPaintPass.failed) return false;
         if (name === 'doodle') { if (!this.doodle) this.doodle = new DoodlePage(this.gl, this.doodleInk); if (!this.doodle.settled) return false; }
         const pass = this.scenePasses[name];
         return !pass || pass.failed || (pass.ready() && (name !== 'door' || (this.doorPictures() && this.doorState.art.waiting <= 0 && [this.doorLandPass, this.doorRidePass, this.doorFrontPass, this.doorSkyPass, this.doorCardsPass].every((p) => p.ready() || p.failed))));
@@ -4756,6 +5731,69 @@ class Demo {
                  uWaveAt: ls.waveAt, uWaveHigh: c.wave_high * ls.wave, uWaveWide: c.wave_wide, uQuiver: c.quiver * ls.levels[2], uRoll: ls.roll };
     }
 
+    // The Oil painting scene (Dec 30, 2026): one frame of painting. The paint is kept in two pictures that take turns (one is read,
+    // the other written); the brushes' clocks run with the music (a beat swells them, a drop sends the knives across); two slow
+    // cameras glide, one moving the subject under the painter, one moving the viewer over the canvas. A canvas left for
+    // `fresh_after_sec` starts again from the toned ground and is laid in over `lay_in_sec`; one whose size changes (the window, the
+    // light setting) keeps its paint.
+    oilStep(oc, width, height, now, scene, textures) {
+        const gl = this.gl, ch = Math.max(Math.min(Math.round(oc.canvas_height), height), 16), cw = Math.max(Math.round(ch * width / Math.max(height, 1)), 16);
+        const camera = () => ({ at: [0, 0, 1], mid: [0, 0, 1], to: [0, 0, 1], since: 0 });
+        if (!this.oil) this.oil = { a: null, b: null, at: -Infinity, clocks: [], kick: new KickWind(), sweep: 0, sweepTo: 0, refine: 0, broken: false, lastBurst: 0, age: 0, subject: camera(), view: camera() };
+        const o = this.oil, resized = !o.a || o.a.width !== cw || o.a.height !== ch, fresh = !o.a || now < o.at || now - o.at > oc.fresh_after_sec;
+        if (resized) {
+            const a = makeTarget(gl, cw, ch), b = makeTarget(gl, cw, ch);
+            if (!fresh) { const on = gl.isEnabled(gl.BLEND); if (on) gl.disable(gl.BLEND); this.mixPass.draw(a.framebuffer, cw, ch, { uMix: 0 }, { uA: o.a.texture, uB: o.a.texture }); if (on) gl.enable(gl.BLEND); }
+            for (const t of [o.a, o.b]) if (t) { gl.deleteFramebuffer(t.framebuffer); gl.deleteTexture(t.texture); }
+            o.a = a; o.b = b;
+        }
+        const step = fresh ? 0 : Math.min(now - o.at, MAX_STEP_SEC), unit = (v) => Math.min(Math.max(v || 0, 0), 1);
+        if (!fresh && step <= 0) return o;                 // drawn twice in one frame: the canvas stands
+        o.at = now;
+        const burst = unit(scene.burst), dropped = burst > 0.5 && o.lastBurst <= 0.5; o.lastBurst = burst;
+        // The cameras: every `shot_sec` (the viewer's also on a drop) another framing, reached in a glide that starts and ends softly.
+        const framing = (cfg) => { const zoom = cfg.zoom[0] + Math.random() * (cfg.zoom[1] - cfg.zoom[0]), room = 0.45 * (1 - 1 / zoom); return [(Math.random() * 2 - 1) * room, (Math.random() * 2 - 1) * room, zoom]; };
+        const glide = (cam, cfg, cut) => {
+            cam.since += step;
+            if (fresh) { cam.at = framing(cfg); cam.mid = cam.at.slice(); }
+            if (fresh || cut || cam.since >= cfg.shot_sec) { cam.to = framing(cfg); cam.since = 0; }
+            for (let k = 0; k < 3; k++) { cam.mid[k] = follow(cam.mid[k], cam.to[k], step, cfg.glide_sec / 2); cam.at[k] = follow(cam.at[k], cam.mid[k], step, cfg.glide_sec / 2); }
+        };
+        glide(o.subject, oc.subject, false); glide(o.view, oc.view, dropped && oc.view.on_drop > 0);
+        // The brushes' clocks, in turns: a steady pace, more with the music's energy, a swell on each beat. A fresh canvas is laid in
+        // broad brushes first, each brush `lay_in_turns` in its own part of `lay_in_sec`. A drop sends the broad brushes once across
+        // the picture (`drop_turns` in `drop_sec`); once the crystal's pieces are on their way back, every brush works the picture up
+        // again (`drop_refine_turns` in `drop_refine_sec`), which also paints over the marks the flying pieces left.
+        const push = o.kick.update(step, scene.kick, oc.hit_drift, oc.hit_span, oc.beat_rise_sec, oc.beat_fall_sec);
+        if (fresh) { o.age = 0; o.sweep = o.sweepTo = 0; o.refine = 0; o.broken = false; }
+        o.age += step; o.refine = Math.max(o.refine - step, 0);
+        if (dropped) { o.sweepTo += oc.drop_turns; o.broken = true; }
+        else if (o.broken && burst < oc.drop_mend_below) { o.broken = false; o.refine = oc.drop_refine_sec; }
+        const sweepWas = o.sweep; o.sweep = follow(o.sweep, o.sweepTo, step, oc.drop_sec / 3);
+        const rate = oc.turns_per_sec + oc.energy * unit(scene.energy) + oc.beat * push, layFor = Math.max(oc.lay_in_sec * 0.4, 0.01);
+        const layer = [], stroke = [], where = [];
+        for (let i = 0; i < 9; i++) {
+            const b = oc.brushes[i];
+            if (!b) { layer.push(0, 0, 0); stroke.push(0, 0, 0); where.push(0, 0, 0); continue; }
+            if (o.clocks[i] === undefined || fresh) o.clocks[i] = Math.random() * 64;
+            const layFrom = oc.lay_in_sec * 0.6 * i / 8, laying = o.age >= layFrom && o.age < layFrom + layFor ? oc.lay_in_turns / layFor : 0;
+            const refining = o.refine > 0 ? oc.drop_refine_turns / Math.max(oc.drop_refine_sec, 0.01) : 0;
+            const was = o.clocks[i], at = was + step * (rate * b[5] + (b[6] || 0) + laying + refining) + (b[4] < 0 ? o.sweep - sweepWas : 0);
+            layer.push(b[0], at, was); stroke.push(b[1], b[2], b[3]); where.push(b[4], 0, 0);
+            o.clocks[i] = at >= 256 ? at - 256 : at;
+        }
+        const sub = o.subject.at, ground = oc.ground.map((g, k) => g * (1 - oc.ground_palette) + ((this.palette[1] || [])[k] || 0) * oc.ground_palette);
+        const blend = gl.isEnabled(gl.BLEND); if (blend) gl.disable(gl.BLEND);
+        this.oilPaintPass.draw(o.b.framebuffer, cw, ch, { uRes: [cw, ch], uTime: now, uLayer: layer, uStroke: stroke, uWhere: where, uSubject: [sub[0], sub[1], sub[2], 0],
+            uBrush: [oc.draw_share, oc.dry, oc.drag, oc.bristles], uFlowSet: [oc.flow_scale, oc.flow_turns, oc.flow_drift, oc.contour],
+            uGem: [0.5 - sub[0] * sub[2], 0.5 - sub[1] * sub[2], oc.swirl, oc.swirl_reach], uTint: [oc.rich, oc.vary, oc.gather, oc.highlight], uGround: ground, uUnder: oc.under, uReset: fresh ? 1 : 0 },
+            { uCanvas: o.a.texture, uLens: this.lens.texture, uCrystal: textures.uCrystal });
+        if (blend) gl.enable(gl.BLEND);
+        const t = o.a; o.a = o.b; o.b = t;
+        return o;
+    }
+    // Link a video file to the Video cuts scene (a File from the panel's picker), or nothing to unlink it.
+    linkVideo(file) { this.videoCuts.link(file || null, file ? file.name : ''); }
     drawHeld(key, cfg, own, into, width, height, now, drawRaw) {
         const gl = this.gl, blend = gl.isEnabled(gl.BLEND), size = GRID_METER;
         this.holds = this.holds || {};
@@ -4908,15 +5946,17 @@ class Demo {
             if (blending) gl.enable(gl.BLEND);
             // The camera drifts between the low view and the high one.
             const high = 0.5 - 0.5 * Math.cos(2 * Math.PI * now / Math.max(tg.view_sec, 1));
-            const camera = tg.camera[0] + (tg.camera[1] - tg.camera[0]) * high;
+            const at = this.topoTrip.now || tg, flying = tg.journey > 0;                  // the place the flight is at, gliding (Dec 30, 2026)
+            const camera = flying ? at.cam * (1 + 0.05 * Math.sin(now * 0.23)) : tg.camera[0] + (tg.camera[1] - tg.camera[0]) * high;
             this.scenePasses.topography.draw(fb, width, height, Object.assign(shared, { uPhotoDim: SETTINGS.crystal.background_dim,
-                uGem: [SETTINGS.topography.crystal_world * (1 - Math.min(Math.max(values.explode || 0, 0), 1)), SETTINGS.topography.crystal_far, SETTINGS.topography.crystal_above, SETTINGS.topography.crystal_radius],
+                uGemLines: [SETTINGS.topography.crystal_lines || 0, SETTINGS.topography.crystal_line_count || 7, SETTINGS.topography.crystal_line_width || 1.2],
+                uGem: [SETTINGS.topography.crystal_world * (1 - Math.min(Math.max(values.explode || 0, 0), 1)), flying ? at.crystal_far : SETTINGS.topography.crystal_far, SETTINGS.topography.crystal_above, SETTINGS.topography.crystal_radius],
                 uGemDrift: SETTINGS.topography.crystal_drift, uGemGlow: SETTINGS.topography.crystal_light,
-                uHorizon: tg.horizon[0] + (tg.horizon[1] - tg.horizon[0]) * high, uCamera: camera,
-                uLift: camera * Math.min(tg.lift * (1 + tg.bass_lift * ts.bass), 0.95), uRows: tg.rows, uScroll: ts.scroll % (2 * tg.span), uSpan: tg.span,
-                uFar: tg.far, uLineWidth: tg.line_width * height / 1080 * this.landShow.width, uLineLight: tg.line_light, uPictureShow: tg.picture, uBend: tg.bend,
-                uSky: tg.sky, uSkySoft: tg.sky_soft, uHaze: tg.haze, uRelief: tg.relief, uBands: tg.bands, uSea: tg.sea, uStars: tg.stars, uBold: tg.bold, uAurora: tg.aurora, uCrag: tg.crag * (0.4 + 0.6 * this.landShow.levels[2]), uFlat: Math.min(Math.max(scene.burst || 0, 0), 1),
-            }, this.landShowUniforms()), Object.assign({ uLand: ts.land.texture }, textures));
+                uHorizon: flying ? at.hor : tg.horizon[0] + (tg.horizon[1] - tg.horizon[0]) * high, uCamera: camera,
+                uLift: camera * Math.min((flying ? at.lift : tg.lift) * (1 + tg.bass_lift * ts.bass), 0.95), uRows: tg.rows, uScroll: ts.scroll % (2 * tg.span), uSpan: tg.span,
+                uFar: flying ? at.far : tg.far, uLineWidth: tg.line_width * height / 1080 * this.landShow.width, uLineLight: tg.line_light, uPictureShow: tg.picture, uBend: tg.bend,
+                uSky: tg.sky, uSkySoft: tg.sky_soft, uHaze: tg.haze, uRelief: tg.relief, uBands: tg.bands, uSea: flying ? at.sea : tg.sea, uStars: tg.stars, uBold: tg.bold, uAurora: tg.aurora, uCrag: (flying ? at.crag : tg.crag) * (0.4 + 0.6 * this.landShow.levels[2]), uFlat: Math.min(Math.max(scene.burst || 0, 0), 1),
+            }, ((show) => Object.assign(show, { uSide: show.uSide + (ts.side || 0), uRoll: show.uRoll + (ts.bank || 0) }))(this.landShowUniforms())), Object.assign({ uLand: ts.land.texture }, textures));
         } else if (name === 'drip') {
             const dr = SETTINGS.drip, gl = this.gl;
             if (!this.paintWall) this.paintWall = new PaintWall(gl, this.dripSimPass);
@@ -4950,27 +5990,33 @@ class Demo {
             if (lq.level_hold > 0) this.drawHeld('liquid', lq, true, fb, width, height, now, (to) => this.scenePasses.liquid.draw(to, width, height, liquidUniforms, textures));
             else this.scenePasses.liquid.draw(fb, width, height, liquidUniforms, textures);
         } else if (name === 'terrain') {
-            const tr = SETTINGS.terrain, land = this.soundLand;
+            const tr = SETTINGS.terrain, land = this.soundLand, trip = this.landTrip, at = trip.now, show = this.landShowUniforms();
             const uniforms = Object.assign(shared, {
-                uGem: [tr.crystal_world * (1 - Math.min(Math.max(values.explode || 0, 0), 1)), tr.crystal_far, tr.crystal_above, tr.crystal_radius], uGemDrift: tr.crystal_drift, uGemGlow: tr.crystal_light,
-                uHistoryRows: tr.history_rows / land.rows, uTerraces: tr.terraces, uBody: tr.body, uHorizon: tr.horizon, uCamera: tr.camera,
-                uLift: tr.camera * Math.min(tr.lift * (1 + tr.bass_lift * this.landShow.levels[0]), 0.95), uRows: tr.rows, uScroll: land.scroll, uSpan: tr.span, uFar: tr.far,
-                uLineWidth: tr.line_width * height / 1080 * this.landShow.width, uLineLight: tr.line_light, uPictureShow: tr.picture, uBend: tr.bend,
-                uSky: tr.sky, uSkySoft: tr.sky_soft, uHaze: tr.haze, uFarHills: tr.far_hills, uShade: tr.shade, uStars: tr.stars, uSun: tr.sun, uMist: tr.mist, uWater: tr.water, uPeak: tr.peak, uPhotoDim: SETTINGS.crystal.background_dim,
-            }, this.landShowUniforms());
+                uGem: [tr.crystal_world * (1 - Math.min(Math.max(values.explode || 0, 0), 1)), at.crystal_far, at.crystal_above, tr.crystal_radius], uGemDrift: tr.crystal_drift, uGemGlow: tr.crystal_light,
+                uHistoryRows: tr.history_rows / land.rows, uTerraces: tr.terraces, uBody: at.body, uHorizon: at.horizon, uCamera: tr.camera,
+                uLift: tr.camera * Math.min(at.lift * (1 + tr.bass_lift * this.landShow.levels[0]), 0.95), uRows: tr.rows, uScroll: land.scroll, uSpan: tr.span, uFar: tr.far,
+                uLineWidth: tr.line_width * height / 1080 * this.landShow.width, uLineLight: at.line_light, uPictureShow: tr.picture, uBend: tr.bend,
+                uSky: tr.sky, uSkySoft: tr.sky_soft, uHaze: at.haze, uFarHills: at.far_hills, uShade: tr.shade, uStars: at.stars, uSun: at.sun, uMist: at.mist, uWater: at.water, uPeak: at.peak, uCrag: at.crag || 0, uPhotoDim: SETTINGS.crystal.background_dim,
+                // (Dec 29, 2026) the journey's lens, sun, curtains of light, snow and terraces, and the live music's swell in the land
+                uZoom: at.zoom * (1 - tr.rush_wide * trip.rush), uSunShift: [at.sun_x, at.sun_y], uAurora: at.aurora, uAuroraAt: trip.auroraAt, uSnow: at.snow, uStepMore: at.step,
+                uSwell: tr.swell, uLive: trip.live,
+            }, show, { uSide: show.uSide + trip.side, uRoll: show.uRoll + at.bank + trip.lean });
             Object.assign(textures, { uHistory: land.texture });
             if (tr.level_hold > 0) this.drawHeld('terrain', tr, true, fb, width, height, now, (to) => this.scenePasses.terrain.draw(to, width, height, uniforms, textures));
             else this.scenePasses.terrain.draw(fb, width, height, uniforms, textures);
         } else if (name === 'city') {
-            const ct = SETTINGS.city, cs = this.cityState, b = cs.bands;
+            const ct = SETTINGS.city, cs = this.cityState, b = cs.bands, at = this.cityTrip.now || ct;      // `at`: the district's numbers, gliding
             const uniforms = Object.assign(shared, {
                 uBandsA: b.slice(0, 4), uBandsB: b.slice(4, 8), uBandsC: b.slice(8, 12), uBandsD: b.slice(12, 16),
                 // The crystal's place in the street (crystal_world): nearer when the music is fuller; a drop gives its picture the whole frame back.
                 uGem: [ct.crystal_world * (1 - Math.min(Math.max(values.explode || 0, 0), 1)), ct.crystal_ahead + (ct.crystal_ahead_close - ct.crystal_ahead) * (cs.near || 0), ct.crystal_high, ct.crystal_radius],
                 uGemLight: [ct.crystal_mirror, ct.crystal_light, ct.crystal_drift],
+                uBall: [((ct.ball || {}).spots || 0) * (cs.ball || 0) * ct.crystal_world * (1 - Math.min(Math.max(values.explode || 0, 0), 1)), (this.motion.angle || 0) * Math.PI / 180, (ct.ball || {}).facets || 24, (ct.ball || {}).size || 0.25],
+                uLife: [ct.life.dancers, ct.life.cars, cs.beat || 0, cs.cars || 0], uLifeLook: [ct.life.dancer_tall, ct.life.car_size, ct.life.light, ct.life.car_lamps], uLifeSolid: [ct.life.solid ? 1 : 0, 0, ct.life.shadow || 0, ct.life.pools || 0],
                 uOrderA: cs.a, uOrderB: cs.b, uMorph: ease(Math.min(Math.max(cs.morph, 0), 1)), uTravel: cs.travel, uWide: cs.bass, uBassWide: ct.bass_wide,
-                uEye: ct.eye, uLook: ct.look, uSway: ct.sway, uLensLong: ct.lens, uReach: ct.reach, uCross: ct.cross, uTall: ct.tall, uFloor: ct.floor, uWindows: ct.windows, uLit: ct.lit, uWindowLight: ct.window_light,
-                uWall: ct.wall, uRoof: ct.roof, uHaze: ct.haze, uMirror: ct.mirror, uSky: ct.sky, uSkySoft: ct.sky_soft, uLamps: ct.lamps, uNeon: ct.neon, uMeter: ct.meter, uPuddles: ct.puddles, uStars: ct.stars, uPhotoDim: SETTINGS.crystal.background_dim,
+                uEye: at.eye, uLook: at.look, uSway: at.sway, uLensLong: at.lens, uReach: at.reach, uCross: ct.cross, uTall: at.tall, uFloor: at.floor, uWindows: ct.windows, uLit: at.lit, uWindowLight: ct.window_light,
+                uWinMeter: [(ct.window_meter || {}).on ? 1 : 0, (ct.window_meter || {}).dim || 0, (ct.window_meter || {}).bar || 0, (ct.window_meter || {}).floor || 0], uRoofs: [(ct.roofs || {}).share || 0, (ct.roofs || {}).size || 1, (ct.roofs || {}).light || 0],
+                uWall: ct.wall, uRoof: ct.roof, uHaze: at.haze, uMirror: at.mirror, uSky: at.sky, uSkySoft: ct.sky_soft, uLamps: at.lamps, uNeon: at.neon, uMeter: at.meter, uPuddles: at.puddles, uStars: at.stars, uCam: [at.side || 0, at.turn || 0], uCrown: ct.crown || 0, uPhotoDim: SETTINGS.crystal.background_dim,
             });
             if (ct.level_hold > 0) this.drawHeld('city', ct, true, fb, width, height, now, (to) => this.scenePasses.city.draw(to, width, height, uniforms, textures));
             else this.scenePasses.city.draw(fb, width, height, uniforms, textures);
@@ -5078,32 +6124,76 @@ class Demo {
         } else if (name === 'supernova') {
             // The Supernova scene (D84, scene_supernova.glsl): the drop's own scene.
             const nc = SETTINGS.supernova, ns = this.novaState, ringAt = nc.ring_speed * ns.since, a = 2 * Math.PI * ns.clock / Math.max(nc.lean_sec, 1);
+            // The gas (Dec 30, 2026): the star, the shell the blast throws out, the pulsar it leaves. since: beats since the blast (none yet: the calm star).
+            const gz = nc.gas || {}, since = ns.since, blown = since < 1e3, ease01 = (x) => { const t = Math.min(Math.max(x, 0), 1); return t * t * (3 - 2 * t); };
+            const starAmt = blown ? Math.max(Math.exp(-since / 0.75), ease01((since - (gz.pulsar_beats || 64)) / Math.max(gz.star_back_beats || 16, 1))) : 1;
+            const pulsarUp = blown ? ease01((since - 1) / 3) * (1 - ease01((since - ((gz.pulsar_beats || 64) - 8)) / 8)) : 0;
             this.scenePasses.supernova.draw(fb, width, height, Object.assign(shared, {
+                uNovaGas: [gz.light || 0, (gz.radius || 0.3) * (1 - (gz.collapse || 0) * ns.charge) * (1 + (gz.breath || 0) * (this.aliveBeat || 0)), ns.clock * (gz.turn || 0), starAmt],
+                uNovaShell: [blown ? (gz.shell_reach || 0.85) * (1 - Math.exp(-since / Math.max(gz.shell_grow_beats || 6, 0.1))) : 0, blown ? (gz.shell || 0) * Math.exp(-since / Math.max(gz.shell_fade_beats || 40, 1)) : 0, gz.shell_width || 0.12, 0],
+                uNovaPulsar: [gz.pulsar || 0, since * 2 * Math.PI * (gz.pulsar_turn || 0), gz.pulsar_width || 0.09, pulsarUp],
                 uPhotoDim: SETTINGS.crystal.background_dim,
                 uNova: [ns.travel, Math.max(Math.min(ns.speed / Math.max(nc.ride * 2, 0.1), 1), -1), ns.charge, Math.min(ns.since, 9999)],
                 uNovaCam: [ns.roll, nc.lean * Math.sin(a), nc.lean * 0.7 * Math.sin(a * 0.63 + 1), ns.seed],
-                uNovaField: [nc.density, nc.shard, nc.streak, nc.hole],
+                uNovaField: [nc.density * (gz.light > 0 ? (gz.shard_share === undefined ? 1 : gz.shard_share) : 1), nc.shard, nc.streak, nc.hole],
                 uNovaRing: [ringAt, ringAt < nc.ring_reach ? nc.ring * (1 - ringAt / nc.ring_reach) : 0, nc.ring_width, nc.bloom * ns.bloom],
                 uNovaLook: [nc.picture, nc.haze, nc.exposure, nc.bend], uNovaLayers: this.lightStep > 0 ? [nc.layers_light, nc.places_light] : [nc.layers, nc.places], uNovaLines: nc.lines, uNovaStreakDim: nc.streak_dim, uNovaBeat: [this.aliveBeat || 0, nc.beat],
             }), textures);
+        } else if (name === 'video') {
+            // Video cuts (Dec 30, 2026): the linked video (or, with none, the photo) in the take the cutter is on, then the crystal in front.
+            const gl = this.gl, vc = SETTINGS.video, v = this.videoCuts, frame = v.frame(), source = frame || this.picture.texture, at = [0.5, 0.5];
+            const fit = v.fit(frame ? v.size() : [width, height], [width, height]), crop = v.crop(fit, !!frame, vc);
+            const ring = v.keep(this.videoKeepPass, now, source, crop, fit, vc), n = vc.ring.frames, tile = vc.ring.tile;
+            if (!this.videoBare || this.videoBare.width !== width || this.videoBare.height !== height) {
+                if (this.videoBare) { gl.deleteFramebuffer(this.videoBare.framebuffer); gl.deleteTexture(this.videoBare.texture); }
+                this.videoBare = makeTarget(gl, width, height);
+            }
+            const hold = this.holds && this.holds.video, take = v.take, pn = vc.panes;
+            this.scenePasses.video.draw(this.videoBare.framebuffer, width, height, Object.assign(shared, {
+                uCrop: crop, uFit: fit, uRingGrid: [vc.ring.cols, Math.ceil(n / vc.ring.cols), n, Math.max(v.head, 0)], uRingHave: [Math.max(v.have, 1), 0.5 / tile[0], 0.5 / tile[1]],
+                uLook: [Math.max(VideoCuts.LOOKS.indexOf(take.look), 0), v.amount, take.chance, v.stutter],
+                uSlit: [take.slit, vc.slit.span, 0, 0], uLines: [vc.lines.count, vc.lines.lift, vc.lines.width, vc.lines.tint], uLinesUnder: vc.lines.under || 0,
+                uEcho: [vc.echo.count, vc.echo.fade, vc.echo.spread, vc.echo.tint], uPanes: [take.panes[0], take.panes[1], pn.gap, pn.whole_share],
+                uFeed: [vc.feedback.stay, vc.feedback.grow, vc.feedback.turn, vc.feedback.hue], uGemAt: at,
+            }), { uSrc: source, uRing: ring, uLast: hold ? hold.picture.texture : this.clear });
+            this.drawHeld('video', vc, true, fb, width, height, now, (to) => this.videoOutPass.draw(to, width, height,
+                { uRes: [width, height], uBehind: [vc.behind_dim, vc.behind_reach, 0], uGemAt: at, uPhotoDim: SETTINGS.crystal.background_dim }, { uBare: this.videoBare.texture, uCrystal: textures.uCrystal, uPicture: textures.uPicture }));
+        } else if (name === 'oil') {
+            // Oil painting (Dec 30, 2026): a frame of painting onto the kept canvas, then the canvas under its low light.
+            const oc = SETTINGS.oil;
+            if (!this.oilPaintPass.ready()) { this.mixPass.draw(fb, width, height, { uMix: 0 }, { uA: this.lens.texture, uB: this.lens.texture }); return; }
+            const o = this.oilStep(oc, width, height, now, scene, textures), view = o.view.at;
+            const lightAt = (oc.light_deg + oc.light_swing_deg * Math.sin(now * 2 * Math.PI / Math.max(oc.light_sec, 1))) * Math.PI / 180;
+            const uniforms = Object.assign(shared, { uCanvasPx: [1.5 / o.a.width, 1.5 / o.a.height], uView: [view[0], view[1], view[2], 0], uLight: [Math.cos(lightAt), Math.sin(lightAt), oc.light_height],
+                uRelief: [oc.relief, oc.model, oc.valley, 0], uGloss: [oc.gloss, oc.gloss_tight, oc.gloss_thick, oc.light_warm], uWeave: [oc.weave, oc.weave_depth, oc.weave_under, 0], uVignette: oc.vignette });
+            const canvas = { uCanvas: o.a.texture };
+            if (oc.level_hold > 0) this.drawHeld('oil', oc, true, fb, width, height, now, (to) => this.scenePasses.oil.draw(to, width, height, uniforms, canvas));
+            else this.scenePasses.oil.draw(fb, width, height, uniforms, canvas);
         } else if (name === 'funhouse') {
             // The Funhouse (D81): a walk down a hall of bending mirrors that all show the crystal.
             const fc = SETTINGS.funhouse, fs = this.funState, melt = fs.melt * fs.melt * (3 - 2 * fs.melt);
+            // The maze (Dec 29, 2026): the walker's place, its look toward the crystal ahead, and the mirror that is sinking open.
+            const mz = fc.maze || {}, w = this.funMaze.walker, inMaze = mz.on > 0 && w && w.gem;
             this.scenePasses.funhouse.draw(fb, width, height, Object.assign(shared, {
-                uWalk: [fs.at, fs.panel], uHead: [fs.aside, fs.yaw, fs.tip, fs.roll], uSeed: [fs.seedA, fs.seedB, melt],
+                uWalk: [fs.at, fs.panel], uHead: inMaze ? [fs.aside * mz.aside, w.heading + fs.yaw * mz.look + w.glance, fs.tip, fs.roll] : [fs.aside, fs.yaw, fs.tip, fs.roll], uSeed: [fs.seedA, fs.seedB, melt],
                 uBend: [fc.bend * (1 + fc.bass_bend * fs.bass), fc.bow * fs.bow], uHall: [fc.wide, fc.tall, fc.mirror_long, fc.mirror_share],
-                uGem: [fc.crystal_ahead, fc.crystal_size, fc.crystal_frame, 1], uLook: [fc.lens, fc.haze, fc.floor_gloss, fc.lamps],
-                uGlow: [fc.neon, fc.lamp_size, fc.mirror_keep, fc.tiles], uFinish: [fc.exposure, fc.samples],
-            }), textures);
+                uGem: [fc.crystal_ahead, inMaze ? mz.crystal_size : fc.crystal_size, fc.crystal_frame, 1], uLook: [fc.lens, inMaze ? mz.haze : fc.haze, fc.floor_gloss, fc.lamps],
+                uGlow: [fc.neon, fc.lamp_size, fc.mirror_keep, fc.tiles], uFinish: [fc.exposure, fc.samples], uBulbs: [(fc.bulbs || {}).light || 0, fs.chase || 0, (fc.bulbs || {}).pitch || 0.07, (fc.bulbs || {}).size || 0.3],
+                uMazeOn: [inMaze ? 1 : 0, this.funMaze.n, mz.cell || 1, this.lightStep > 0 ? mz.bounces_light : mz.bounces], uAt: inMaze ? w.pos : [0, 0],
+                uGemAt: inMaze ? [w.gem[0], 0, w.gem[1]] : [0, 0, 0], uDoor: inMaze && w.door ? [w.door.edge[0], w.door.edge[1], w.door.edge[2], w.door.open] : [0, 0, 0, 0],
+            }), Object.assign({}, textures, { uMaze: this.funMaze.texture }));
         } else if (name === 'shadows') {
             const sc = SETTINGS.shadows, ss = this.shadowState;
             const uniforms = Object.assign(shared, {
                 uClock: ss.clock, uBob: [ss.bx, ss.by], uBounce: sc.bounce * ss.bass, uArms: Math.min(sc.arms + sc.arms_energy * ss.energy + ss.jump, 1),
                 uForm: ss.form, uForms: sc.forms, uJump: sc.drop_jump * ss.jump, uDancers: sc.dancers, uSize: sc.size, uBlurNear: sc.blur_near, uBlurFar: sc.blur_far,
                 uDark: sc.dark, uRibs: sc.ribs, uRibCount: sc.rib_count, uGrain: sc.grain, uPictureIn: sc.picture, uGlow: sc.glow, uPress: sc.press, uSheen: sc.sheen, uSplit: sc.split, uFloor: [sc.floor, sc.floor_dark], uBeams: sc.beams, uMirror: sc.mirror,
+                uRework: sc.rework > 0 ? 1 : 0, uStage: [sc.backdrop_blur, sc.backdrop_gain, sc.edge_light, sc.rib_near],
+                uLamp: [ss.lampX || 0, (sc.lamp || {}).height || 0, 0.31 / Math.max(1 - ((sc.lamp || {}).push || 0) * (ss.lampPush || 0), 0.45), 0], uLampLook: [(sc.lamp || {}).glow || 0, (sc.lamp || {}).size || 0.12],
             });
-            if (sc.level_hold > 0) this.drawHeld('shadows', sc, true, fb, width, height, now, (to) => this.scenePasses.shadows.draw(to, width, height, uniforms, textures));
-            else this.scenePasses.shadows.draw(fb, width, height, uniforms, textures);
+            const tex = Object.assign({}, textures, { uDance: this.shadowDance.texture });      // the dancers' joints
+            if (sc.level_hold > 0) this.drawHeld('shadows', sc, true, fb, width, height, now, (to) => this.scenePasses.shadows.draw(to, width, height, uniforms, tex));
+            else this.scenePasses.shadows.draw(fb, width, height, uniforms, tex);
         } else if (name === 'pipes') {
             // Fibre optics (D71) took the Glass pipes scene's place; the scene keeps its name.
             const fc = SETTINGS.fibre, fs = this.fibreState, sp = fc.spray || {};
@@ -5119,17 +6209,64 @@ class Demo {
                 // lens is in focus at the crystal's distance, give or take what the shot dealt.
                 const close = Math.min(Math.max((fs.cam.zoom - fc.zoom_min) / Math.max(fc.zoom_max - fc.zoom_min, 1e-3), 0), 1);
                 const dist = fc.camera_dist * (1 - sp.close_dolly * close);
+                // A flat form (the whirl) is looked at from above or below, never edge-on, where it was one white band.
+                const pitchNow = fs.cam.pitch + ((fs.cam.pitch < 0 ? -1 : 1) * (sp.flat_pitch + (1 - sp.flat_pitch) * Math.min(Math.abs(fs.cam.pitch), 1)) - fs.cam.pitch) * Math.min(Math.max(fs.formNow[1], 0), 1) * Math.min(Math.abs(fs.cam.pitch) * 8, 1);
+                // The ride: the camera goes to the tip of the leading cable (the same path as the shader's leaderAt), close up and in focus there.
+                const rd = fc.ride || {}, r = fs.ride, on = rd.on > 0 ? 1 : 0, turn2 = (a, b, by) => [Math.cos(by) * a - Math.sin(by) * b, Math.sin(by) * a + Math.cos(by) * b];
+                const zoomNow = (uniforms.uZoom + (rd.zoom - uniforms.uZoom) * r.k) * (1 - (1 - rd.wide) * r.wide * on);
+                let pan = uniforms.uPan, focusAt = dist + (fs.cam.focus || 0);
+                if (on && r.k > 0.001) {
+                    const left = 1 - r.z, long = Math.hypot(1, 0.22), from = [Math.cos(r.w) / long, 0.22 / long, Math.sin(r.w) / long];
+                    const sideLong = Math.hypot(from[2], from[0]), side = [-from[2] / sideLong, 0, from[0] / sideLong];
+                    const up = [side[1] * from[2] - side[2] * from[1], side[2] * from[0] - side[0] * from[2], side[0] * from[1] - side[1] * from[0]];
+                    const a = rd.wind * Math.sin(r.z * 7.5 + r.w) * left, b = rd.wind_up * Math.sin(r.z * 5 + 1 + r.w) * left, out = 0.1 + rd.far * left;
+                    let [x, y, z] = [0, 1, 2].map((n) => from[n] * out + side[n] * a + up[n] * b);
+                    [x, z] = turn2(x, z, fs.turn); [y, z] = turn2(y, z, pitchNow);
+                    const deep = Math.max(dist - z, 0.05), size = zoomNow * fc.reach * dist / deep, at = turn2(x * size, y * size, fs.cam.roll);
+                    pan = [pan[0] + (-at[0] - pan[0]) * r.k, pan[1] + (-at[1] - pan[1]) * r.k]; focusAt += (deep - focusAt) * r.k;
+                }
                 Object.assign(uniforms, {
-                    // A flat form (the whirl) is looked at from above or below, never edge-on, where it was one white band.
-                    uPitch: fs.cam.pitch + ((fs.cam.pitch < 0 ? -1 : 1) * (sp.flat_pitch + (1 - sp.flat_pitch) * Math.min(Math.abs(fs.cam.pitch), 1)) - fs.cam.pitch) * Math.min(Math.max(fs.formNow[1], 0), 1) * Math.min(Math.abs(fs.cam.pitch) * 8, 1),
+                    uPitch: pitchNow, uZoom: zoomNow, uPan: pan, uRide: [r.x * on, r.y * on, r.z, r.w], uRideWay: [rd.far, rd.wind, rd.wind_up],
                     uView: [width, height], uCount: Math.max(Math.round(sp.strands), 1), uSegs: Math.max(Math.round(sp.segs), 2), uMotes: Math.max(Math.round(sp.motes), 0),
-                    uDist: dist, uForm: fs.formNow.slice(0, 4), uForm2: fs.formNow.slice(4, 8), uFlex: fs.flex, uMove: [sp.kick_bow, sp.wind, sp.kick_long], uBurst: fs.burstNow,
-                    uWidth: sp.fine, uCables: sp.cables, uTipSize: sp.tip_size, uFocus: [dist + (fs.cam.focus || 0), sp.blur, sp.bokeh_keep], uBokeh: sp.bokeh, uColorTurn: fs.colorTurn, uBands: sp.bands,
+                    uDist: dist, uForm: fs.formNow.slice(0, 4).map((v, n) => n === 2 ? v * (1 + (rd.tree_big - 1) * on) : v), uForm2: fs.formNow.slice(4, 8), uFlex: fs.flex, uMove: [sp.kick_bow, sp.wind, sp.kick_long], uBurst: fs.burstNow,
+                    uWidth: sp.fine, uCables: sp.cables, uTipSize: sp.tip_size, uFocus: [focusAt, sp.blur, sp.bokeh_keep], uBokeh: sp.bokeh, uColorTurn: fs.colorTurn, uBands: sp.bands,
                     uFromPicture: sp.from_picture, uTip: sp.tip, uMote: sp.mote, uStrand: sp.strand, uPulse: sp.pulse, uHot: sp.hot, uFrontLight: sp.front, uAir: sp.air,
                     uTone: [1, sp.tone, sp.tone_white],
                     uMaxPoint: this.fibreSpray.maxPoint,
                 });
                 raw = (to) => this.fibreSpray.draw(to, width, height, uniforms, textures);
+            }
+            // The circuit (Dec 30, 2026) in the bundle's place, once its shaders are built: the camera at the tip of the lead wire, the
+            // crystal over that tip. Everything is given to the shader from the first joint drawn, so the numbers stay small for hours.
+            const cc = fc.circuit || {};
+            if (cc.on > 0 && this.circuitSpray.ready()) {
+                const cs = this.circuitState, cell = cc.cell, win = Math.min(Math.max(Math.round(cc.window), 8), 64), dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+                // Coming to the scene, the network starts over from the last few joints, with the camera close on the tip.
+                if (cs.seen === null || now - cs.seen > 0.5) {
+                    cs.start = Math.max(Math.floor(cs.head) - Math.max(Math.round(cc.enter_keep), 1), cs.first);
+                    cs.wide = false; cs.beats = 0; cs.to = this.circuitShot(cc, false); cs.mid = Object.assign({}, cs.to); cs.cam = Object.assign({}, cs.to);
+                }
+                cs.seen = now;
+                const k0 = Math.min(Math.max(cs.start - cs.first, 0), cs.joints.length - 2), from = cs.joints[k0], firstShown = cs.first + k0, wrap = Math.floor(firstShown / 4096) * 4096, joints = [];
+                for (let n = 0; n < 66; n++) { const j = cs.joints[Math.min(k0 + n, cs.joints.length - 1)]; joints.push(j.x - from.x, j.y - from.y, j.d); }
+                const tipAt = cs.tip || [from.x, from.y], tip = [tipAt[0] - from.x, tipAt[1] - from.y], cam = cs.cam;
+                const aim = [(cs.at[0] - from.x) * cell + cs.back[0] * cam.back * cam.dist, 0, (cs.at[1] - from.y) * cell + cs.back[1] * cam.back * cam.dist];
+                const flat = Math.cos(cam.pitch), eye = [aim[0] + cam.dist * flat * Math.cos(cs.yaw), cam.dist * Math.sin(cam.pitch), aim[2] + cam.dist * flat * Math.sin(cs.yaw)];
+                const fwd = [0, 1, 2].map((n) => (aim[n] - eye[n]) / cam.dist), level = Math.hypot(fwd[0], fwd[2]) || 1, right = [-fwd[2] / level, 0, fwd[0] / level];
+                const up = [-right[2] * fwd[1], right[2] * fwd[0] - right[0] * fwd[2], right[0] * fwd[1]];
+                // The crystal is over the tip: where that is in the picture, how large from there, and how far off (points nearer are drawn over it).
+                const gem = [tip[0] * cell - eye[0], cc.crystal_lift - eye[1], tip[1] * cell - eye[2]], depth = Math.max(dot(gem, fwd), 0.1);
+                const centre = ((this.crystalAt === undefined ? 0.5 : this.crystalAt) - 0.5) * width / Math.max(height, 1), gemZoom = Math.max(cc.crystal_size * cam.lens / depth, cc.crystal_min);
+                const lead = Math.max(Math.round(cc.lead_points), 100), per = Math.max(Math.round(cc.branch_points), 50), dots = cc.dots > 0 ? 61 * 49 : 0;
+                Object.assign(uniforms, {
+                    uView: [width, height], uPoints: lead + win * per + dots, uJoint: joints, uFirst: firstShown - wrap, uHead: Math.max(cs.head, firstShown) - wrap, uWindow: win, uHeadAt: tip,
+                    uTrunkPoints: lead, uSlotPoints: per, uCell: cell, uCentre: [centre, 0], uEye: eye, uRight: right, uUp: up, uFwd: fwd, uLensC: cam.lens,
+                    uFlex: cs.flex, uMove: [cc.lift, cs.travel, cc.signal, cc.lanes], uGlow: [cc.lead, cc.wires, cc.pads, cc.lamps],
+                    uFocus: [depth, cc.blur, cc.bokeh_keep], uBokeh: cc.bokeh, uPointSize: cc.point, uMaxPoint: this.circuitSpray.maxPoint, uColorTurn: cs.colorTurn, uGemDepth: depth,
+                    uFrontLight: cc.front, uPan: [dot(gem, right) * cam.lens / depth + centre * (1 - gemZoom), dot(gem, up) * cam.lens / depth], uZoom: gemZoom, uRoll: 0,
+                    uReach: cc.air_reach, uAir: cc.air, uBack: cc.back, uTone: [1, cc.tone, cc.tone_white],
+                });
+                raw = (to) => this.circuitSpray.draw(to, width, height, uniforms, textures);
             }
             if (fc.level_hold > 0) this.drawHeld('pipes', fc, true, fb, width, height, now, raw);
             else raw(fb);
@@ -5142,6 +6279,9 @@ class Demo {
                 uZoom: gs.cam.zoom, uRoll: 0, uPan: [0, 0], uReach: gc.radius, uYaw: gs.yaw, uPitch: gs.cam.pitch, uDist: gs.cam.dist, uView: [width, height],
                 uPlants: plants, uPer: per, uMotes: motes, uPoints: plants * per + motes, uClock: gs.clock, uFlex: gs.flex, uBurst: gs.burst,
                 uLife: [gc.life_beats[0], gc.life_beats[1], gc.radius, gc.ground], uSize: [gc.height, gc.leaf, gc.flower, gc.root],
+                uKinds: [gc.species || 0, gc.together || 0, gc.wave || 0, gc.dying || 0], uFill: [gc.fill || 0, gc.soil === undefined ? 1 : gc.soil],
+                uBed: [gc.bed || 0, gc.bed_radius || 1.22, gc.bed_height || 0.22, gc.bed_lamp || 0], uFloor: [gc.moss || 0, gc.litter || 0, gc.mist || 0, gc.trunks || 0], uMoon: gc.moon || 0,
+                uNear: [(gc.near_fade || [0, 0])[0], (gc.near_fade || [0, 0])[1], gc.soil_dim || 0], uRootSpread: gc.root_spread || 1,
                 uMove: [gc.kick_sway, gc.wind, gc.lean, gc.seed_drift], uGlow: [gc.stem, gc.leaf_light, gc.flower_light, gc.seed_light],
                 uFocus: [gs.cam.dist + gs.cam.focus, gc.blur, gc.bokeh_keep], uBokeh: gc.bokeh, uPointSize: gc.point, uMaxPoint: this.gardenSpray.maxPoint,
                 uColorTurn: gs.colorTurn, uFrontLight: gc.front, uAir: gc.air, uTone: [1, gc.tone, gc.tone_white], uBack: gc.back, uPhotoDim: SETTINGS.crystal.background_dim,
@@ -5152,15 +6292,17 @@ class Demo {
             if (gc.level_hold > 0) this.drawHeld('garden', gc, true, fb, width, height, now, raw);
             else raw(fb);
         } else if (name === 'vortex') {
-            const vx = SETTINGS.vortex, vs = this.vortexState, rad = Math.PI / 180;
+            const vx = SETTINGS.vortex, vs = this.vortexState, rad = Math.PI / 180, view = this.vortexTrip.now || vx, gm = vx.gems || {};
             this.scenePasses.vortex.draw(fb, width, height, Object.assign(shared, { uPhotoDim: SETTINGS.crystal.background_dim,
-                uSpin: vs.spin, uWiden: vs.wind || 0, uRadius: vx.radius, uBassWiden: vx.bass_widen, uThick: vx.thick, uTilt: vx.tilt_deg * rad,
+                uSpin: vs.spin, uWiden: vs.wind || 0, uRadius: vx.radius, uReach: vs.reach === undefined ? 1 : vs.reach, uBassWiden: vx.bass_widen, uThick: vx.thick, uTilt: vx.tilt_deg * rad,
                 uCross: vx.cross_deg * rad, uLayers: vx.layers, uCount: vx.count, uSize: vx.size, uStreak: vx.streak, uLight: vx.light, uTrail: vx.trail, uHalo: vx.halo, uDust: vx.dust, uCore: vx.core, uBand: vx.band,
                 uTremble: vx.tremble, uPictureShow: vx.picture, uPictureSoft: vx.picture_soft,
                 uFigFrom: vs.from, uFigTo: vs.to, uMorph: vs.morphs.map((m) => ease(Math.min(Math.max(m, 0), 1))), uSpin2: vs.spins,
                 uBreath: vx.breath * (0.3 + 0.7 * vs.breath), uSway: vs.sway, uRush: vs.rush,
                 uRushStreak: vx.rush_streak, uTwist: vs.twist, uTwistReach: vx.twist_reach, uPool: vx.pool, uPoolReach: vx.pool_reach,
-                uWind2: vs.rates.map((r) => vx.kick_wind * (vs.wind || 0) * Math.max(-1, Math.min(1, r))), uCam: 1 + vx.cam_push * (vs.cam || 0) + vx.cam_kick * (vs.wind || 0),
+                uWind2: vs.rates.map((r) => vx.kick_wind * (vs.wind || 0) * Math.max(-1, Math.min(1, r))), uCam: (1 + vx.cam_push * (vs.cam || 0) + vx.cam_kick * (vs.wind || 0)) * (1 + ((vx.build || {}).cam || 0) * (vs.charge || 0)) * (1 - ((vx.build || {}).cam_back || 0) * (vs.thrown || 0)) * (view.zoom || 1),
+                uView: [view.top || 0, view.side === undefined ? 1 : view.side, view.lift === undefined ? 1 : view.lift, view.roll || 0],
+                uGems: [gm.share || 0, gm.size || 1, gm.light || 0, gm.tumble || 0], uGemFrom: vs.gemFrom, uGemTo: vs.gemTo, uGemDir: vs.rates.map((r) => Math.max(-1, Math.min(1, r * 4))),
                 uClear: vx.clear, uBothSides: vx.both_sides, uGlass: vx.glass, uGlassLens: vx.glass_lens, uFace: vx.face, uDropMove: [vx.drop_pull, vx.drop_open],
                 uCentreX: this.crystalAt === undefined ? 0.5 : this.crystalAt,
             }), textures);
@@ -5212,6 +6354,7 @@ class Demo {
                 uSparkleGlow: m.sparkle_glow, uFacetView: m.facet_view, uFacetFloor: m.facet_floor, uFacetWander: m.facet_wander,
                 uPlain: 0, uMandala: 1, uPaintZoom: m.paint_zoom, uPaintBands: m.paint_bands, uPaintDrift: m.paint_drift,
                 uLevelHold: 0, uMeterPass: 0,   // the Grid's brightness hold, off here (one shader for both, and it remembers)
+                uGridHeart: [0, 1, 0, 1],       // and the Grid's crystal at the heart of its mirrors
                 uPaintLines: m.paint_lines, uPaintPicture: m.paint_picture * this.hasPhotos, uPaintBlur: m.paint_blur, uPaintRich: m.paint_rich,
                 uPaintLift: m.paint_lift, uPaintShards: m.paint_shards,
                 uPaint0: this.paint[0], uPaint1: this.paint[1], uPaint2: this.paint[2], uPaint3: this.paint[3], uPaint4: this.paint[4], uPaint5: this.paint[5],
@@ -5244,13 +6387,24 @@ class Demo {
             // quicker in busy music. Kept here, so drawing the same moment twice gives the same picture.
             const cam = this.gridCam || (this.gridCam = { at: now, x: 0, y: 0, phase: 0.25 });
             const camStep = Math.min(Math.max(now - cam.at, 0), 0.1); cam.at = now;
-            const camSpeed = g.cam_travel + g.cam_travel_music * (this.aliveMusic || 0);
+            // The camera's place, gliding (Dec 30, 2026). A kaleidoscope look (one mirror over the picture) keeps the camera as it was: seen from low down it is mostly haze.
+            const trip = (g.journey > 0 && this.gridTrip.now) || g, bl = g.blocks || {}, mirror = (shared.uShape === 4 ? 1 - shared.uLookMix : 0) + (shared.uShapeB === 4 ? shared.uLookMix : 0);
+            const place = { cam_lean: trip.cam_lean + (g.cam_lean - trip.cam_lean) * mirror, cam_lean_min: trip.cam_lean_min + (g.cam_lean_min - trip.cam_lean_min) * mirror,
+                            cam_travel: trip.cam_travel + (g.cam_travel - trip.cam_travel) * mirror, block_tall: trip.block_tall || 0,
+                            cam_haze: trip.cam_haze + (g.cam_haze - trip.cam_haze) * mirror, cam_haze_light: trip.cam_haze_light + (g.cam_haze_light - trip.cam_haze_light) * mirror };
+            const camSpeed = place.cam_travel + g.cam_travel_music * (this.aliveMusic || 0);
+            // The lines travel along the tiles' edges, faster in busy music (240: a whole number of every style's repeats).
+            this.gridLineRun = ((this.gridLineRun || 0) + camStep * ((g.line_speed || 0) + (g.line_speed_music || 0) * (this.aliveMusic || 0))) % 240;
+            const lineStyle = scene.gridLineStyle || [0, 0, 0];
+            Object.assign(shared, { uLineStyle: [lineStyle[0], lineStyle[1], lineStyle[2], this.gridLineRun], uLineLook: [g.line_style_dark === undefined ? 1 : g.line_style_dark, g.line_light || 0] });
             cam.x = (cam.x - Math.sin(shared.uTurn) * camSpeed * camStep) % 64; cam.y = (cam.y + Math.cos(shared.uTurn) * camSpeed * camStep) % 64;
             cam.phase = (cam.phase + camStep / Math.max(g.cam_lean_sec, 1)) % 1;
-            const lean = g.cam_lean > 0 ? g.cam_lean_min + (g.cam_lean - g.cam_lean_min) * (0.5 - 0.5 * Math.cos(cam.phase * 2 * Math.PI)) : 0;
-            const hazeOf = (k) => (this.paint[0][k] * 0.5 + this.paint[3][k] * 0.5) * g.cam_haze_light;
-            Object.assign(shared, { uGridCam: [lean, 0, 0, g.cam_haze], uGridTravel: g.cam_lean > 0 ? [cam.x, cam.y] : [0, 0], uGridHaze: [hazeOf(0), hazeOf(1), hazeOf(2)],
-                uGridGlass: [g.glass_rim, g.glass_light, g.glass_rich, g.glass_lift], uGridTint: [g.tint, g.tint_bands, g.tint_flow, g.tint_light] });
+            const lean = g.cam_lean > 0 ? place.cam_lean_min + (place.cam_lean - place.cam_lean_min) * (0.5 - 0.5 * Math.cos(cam.phase * 2 * Math.PI)) : 0;
+            const hazeOf = (k) => (this.paint[0][k] * 0.5 + this.paint[3][k] * 0.5) * place.cam_haze_light;
+            Object.assign(shared, { uGridCam: [lean, 0, 0, place.cam_haze], uGridTravel: g.cam_lean > 0 ? [cam.x, cam.y] : [0, 0], uGridHaze: [hazeOf(0), hazeOf(1), hazeOf(2)],
+                uGridGlass: [g.glass_rim, g.glass_light, g.glass_rich, g.glass_lift], uGridTint: [g.tint, g.tint_bands, g.tint_flow, g.tint_light],
+                uGridBlocks: [g.cam_lean > 0 ? (place.block_tall || 0) : 0, bl.floor || 0, bl.side === undefined ? 1 : bl.side, bl.steps || 12], uGridLevels: this.gridBlockLevels || [0, 0, 0],
+                uGridHeart: [(g.heart || 0) * mirror, g.heart_size || 1, g.heart_shade || 0, g.heart_shade_reach || 0.3], uPhotoDim: SETTINGS.crystal.background_dim });
             // A kaleidoscope look is held to a steady brightness (level_hold). Every Grid frame the same
             // picture is drawn first into a very small target, whose blurriest level is its average
             // brightness, and one pixel follows the plain crystal picture's brightness slowly
@@ -5626,6 +6780,7 @@ class Demo {
         }
         // A name or a logo through the crystal (D11): laid into the picture here, so the crystal
         // bends it and every scene takes it. It fades in and out over bars of the music.
+        this.nameOver = 0;
         if (this.nameBars !== null) {
             const n = SETTINGS.name;
             this.nameBars += Math.min(dt, MAX_STEP_SEC) * beats.bpm / 60 / SETTINGS.beats_per_bar;
@@ -5634,9 +6789,13 @@ class Demo {
             if (this.nameBars >= n.show_bars) this.nameBars = null;
             else if (shown > 0) {
                 this.drawName(width, height);
-                this.namePass.draw(this.named.framebuffer, width, height, { uMix: shown, uSwell: n.swell * Math.min(bass, 1) },
-                                   { sIn0: this.picture.texture, sIn1: this.nameTexture });
-                const plain = this.picture; this.picture = this.named; this.named = plain;
+                // Over the finished picture (name.over), where every scene shows it; in the photo, as it was, when name.in_picture is on or there is no finishing pass.
+                this.nameOver = n.over && SETTINGS.finish.on ? shown : 0; this.nameSwell = n.swell * Math.min(bass, 1);
+                if (n.in_picture || !this.nameOver) {
+                    this.namePass.draw(this.named.framebuffer, width, height, { uMix: shown, uSwell: n.swell * Math.min(bass, 1) },
+                                       { sIn0: this.picture.texture, sIn1: this.nameTexture });
+                    const plain = this.picture; this.picture = this.named; this.named = plain;
+                }
             }
         }
         // The Layers shape's gap follows the bass kick (the bass against its own recent peak, so a
@@ -5669,8 +6828,8 @@ class Demo {
         let refracted = this.picture.texture;
         // In the Wheel door and Ink scenes the crystal is part of the place: it bends that scene's own picture
         // (as it was a frame ago), not the photo.
-        const inside = [this.sceneState.to, this.sceneState.from].find((n) => (n === 'door' || n === 'ink' || n === 'drip' || (n === 'doodle' && !this.hasPhotos)) && this.holds && this.holds[n] && now - this.holds[n].at < 1 && now >= this.holds[n].at);
-        if (inside) refracted = inside === 'ink' && this.inkBare ? this.inkBare.texture : inside === 'drip' && this.dripBare ? this.dripBare.texture : this.holds[inside].picture.texture;
+        const inside = [this.sceneState.to, this.sceneState.from].find((n) => (n === 'door' || n === 'ink' || n === 'drip' || n === 'video' || (n === 'doodle' && !this.hasPhotos)) && this.holds && this.holds[n] && now - this.holds[n].at < 1 && now >= this.holds[n].at);
+        if (inside) refracted = inside === 'ink' && this.inkBare ? this.inkBare.texture : inside === 'drip' && this.dripBare ? this.dripBare.texture : inside === 'video' && this.videoBare ? this.videoBare.texture : this.holds[inside].picture.texture;
         if (this.skinMix > 0 && this.skin) {
             this.skinPass.draw(this.refract.framebuffer, width, height, { uRes: res, uImageSize: this.skinSize, uMix: ease(this.skinMix) * SETTINGS.skins.amount },
                                { sIn0: this.picture.texture, sIn1: this.skin });
@@ -5706,24 +6865,27 @@ class Demo {
                 const shares = tp.spread_scenes || {}, state = this.sceneState, share = (name) => shares[name] ?? 1;
                 const wanted = share(state.from) + (share(state.to) - share(state.from)) * state.fade;
                 this.layersShare = follow(this.layersShare === undefined ? wanted : this.layersShare, wanted, Math.min(dt, MAX_STEP_SEC), tp.spread_scene_sec);
-                const sp = ease(this.terrain.spread) * ease(Math.min(Math.max(opacity, 0), 1)) * Math.min(Math.max(tp.spread, 0), 1) * (1 - values.toSphere) * this.layersShare;
+                // Drawing crystals (tp.draw), it stays a crystal: it spreads only draw_spread of the way (0: not at all).
+                const sp = ease(this.terrain.spread) * ease(Math.min(Math.max(opacity, 0), 1)) * Math.min(Math.max(tp.draw ? tp.draw_spread || 0 : tp.spread, 0), 1) * (1 - values.toSphere) * this.layersShare;
                 const along = (a, b) => a + (b - a) * sp;
                 const small = cfg.gem_size * tp.size * (1 - 0.4 * values.toSphere);
                 const size = along(small, cfg.gem_size * tp.spread_size), turning = (values.angle + values.twist) * rad;
                 const still = along(1, tp.spread_twist * small / size);     // the slabs turn and slide less on a wide map
                 const shade = hexColor(tp.shade).map((v, i) => v + (this.palette[1][i] - v) * tp.palette);
                 const terrain = this.terrain.uniforms(), blending = gl.isEnabled(gl.BLEND);
+                const layerCount = Math.min(Math.max(Math.round(tp.layers), 2), 24), drawing = terrain.drawn !== null;
                 // The land's height, into its small image (never blended), for the slabs to read.
                 gl.disable(gl.BLEND);
                 this.topoLandPass.draw(this.land.framebuffer, this.land.side, this.land.side, {
                     uLandA: terrain.uLandA, uLandB: terrain.uLandB, uMorph: terrain.uMorph,
-                    uFreq: tp.freq, uDetail: tp.detail, uShift: [now * tp.drift, now * tp.drift * 0.6], uSea: terrain.uSea, uCoast: tp.coast,
+                    uFreq: tp.freq, uDetail: tp.detail, uShift: [now * tp.drift, now * tp.drift * 0.6], uSea: drawing ? 0 : terrain.uSea, uCoast: tp.coast,
                     uZoom: along(1, tp.spread_zoom), uSurround: tp.surround * sp }, {});
                 if (blending) gl.enable(gl.BLEND);
                 this.topoPass.draw(this.gem.framebuffer, width, height, {
                     uWave: terrain.uWave, uSlide: terrain.uSlide * still,
-                    uRes: res, uView: tp.view_deg * rad + tp.turn * turning, uTilt: along(tp.tilt_deg, tp.spread_tilt_deg) * rad,
-                    uRadius: size, uHeight: along(small * tp.height, size * tp.spread_height), uLayers: Math.min(Math.max(Math.round(tp.layers), 2), 24),
+                    uRes: res, uView: tp.view_deg * rad + tp.turn * turning, uTilt: along(drawing ? tp.draw_tilt_deg : tp.tilt_deg, tp.spread_tilt_deg) * rad,
+                    uRadius: size, uHeight: along(small * (drawing ? tp.draw_height : tp.height), size * tp.spread_height), uLayers: layerCount,
+                    uDraw: drawing ? Math.max(terrain.drawn * layerCount, 0.001) : 0, uSketch: drawing ? tp.draw_sketch || 0 : 0,
                     uGap: (tp.gap_min + (tp.gap_max - tp.gap_min) * this.sliceOpen) * (1 - values.toSphere),
                     uWaves: tp.waves, uWaveAmount: tp.wave_amount,
                     uTwist: tp.twist_deg * rad * (1 - values.toSphere) * still, uTwistPhase: turning * tp.twist_swings, uTwistLag: tp.twist_lag_deg * rad,
@@ -5783,7 +6945,7 @@ class Demo {
             uShardSlide: cfg.shard_slide, uShardRing: cfg.shard_ring, uShardFall: cfg.shard_fall_per_bar,
             uShardSpinMax: cfg.shard_spin_max, uShardPulse: values.shardPulse, uShardPulseSize: cfg.shard_pulse_size,
             uShardLife: [cfg.shard_stagger, cfg.shard_float, cfg.shard_drift, cfg.shard_pulse_push], uShardTumble: [cfg.shard_tumble, cfg.shard_flip_max, cfg.shard_crack],
-            uShardDepth: cfg.shard_depth * SHARD_WAY_DEPTH[values.shardWay], uShardLean: cfg.shard_lean, uShardFlash: cfg.shard_flash, uShardClear: cfg.shard_clear,
+            uShardDepth: cfg.shard_depth * SHARD_WAY_DEPTH[values.shardWay], uShardLean: cfg.shard_lean, uShardFlash: cfg.shard_flash, uShardClear: cfg.shard_clear, uShardSplit: cfg.shard_split || 0,
             uShardBend: cfg.shard_bend, uShardBevel: cfg.shard_bevel,
             uBackgroundDim: cfg.background_dim, uShadow: cfg.halo_shadow, uWhiteKnee: cfg.white_knee, uWhiteMax: cfg.white_max,
         }, { uGem: this.gem.texture, uPicture: this.picture.texture }];
@@ -5833,11 +6995,27 @@ class Demo {
         {
             const tg = SETTINGS.topography, ts = this.topoScene, step = Math.min(dt, MAX_STEP_SEC);
             ts.terrain.update(step, beats.bpm, beats.barPhase, sound.levels.mids, this.mood.value, this.mood.between(SETTINGS.mood.pace), null);
-            ts.scroll += step * (tg.speed + tg.mids_speed * Math.min(Math.max(sound.levels.mids, 0), 1));
             ts.bass = follow(ts.bass, kickIn(bass), step, kickSec(tg.bass_sec));
+            // (Dec 30, 2026; the owner picked it from the suggestions: fly it) The camera flies over the land from place to place.
+            // Its speed is the place's, faster with the mids, surging on the kick and rushing ahead on a drop; its path weaves
+            // from side to side (by distance flown, so a faster flight turns sooner) and it banks into each turn.
+            { const gg = SETTINGS.grid, bl = gg.blocks || {}, lv = this.gridBlockLevels || (this.gridBlockLevels = [0, 0, 0]), now3 = [kickIn(sound.levels.bass), sound.levels.mids, sound.levels.treble];      // Grid's blocks stand on the music: quick up, slower down
+              for (let k = 0; k < 3; k++) { const to = Math.min(Math.max((now3[k] || 0) * (bl.gain || 1), 0), 1); lv[k] = follow(lv[k], to, step, to > lv[k] ? bl.rise_sec || 0.08 : bl.fall_sec || 0.32); }
+              this.gridTrip.update(step, beat, beats.bpm, gg, scene.burst || 0, this.sceneState.from === 'grid' || this.sceneState.to === 'grid'); }
+            this.topoTrip.update(step, beat, beats.bpm, tg, scene.burst || 0, this.sceneState.from === 'topography' || this.sceneState.to === 'topography');
+            { const at = this.topoTrip.now || tg, fl = tg.flight || {}, flying = tg.journey > 0, mids = Math.min(Math.max(sound.levels.mids, 0), 1);
+              const want = flying ? (at.speed + tg.mids_speed * mids + (fl.kick || 0) * ts.bass) * (1 + (fl.drop_rush || 0) * Math.min(Math.max(scene.burst || 0, 0), 1)) : tg.speed + tg.mids_speed * mids;
+              ts.speed = flying ? follow(ts.speed === undefined ? want : ts.speed, want, step, fl.ease_sec || 0.35) : want;
+              ts.scroll += step * ts.speed;
+              const len = Math.max(fl.weave_len || 4, 0.2), wide = flying ? at.weave : 0;
+              ts.weaveAt = ((ts.weaveAt || 0) + step * ts.speed / len) % 1;
+              ts.side = wide * Math.sin(ts.weaveAt * 2 * Math.PI);
+              const lean = -(fl.bank || 0) * wide * Math.cos(ts.weaveAt * 2 * Math.PI) * 2 * Math.PI * ts.speed / len, most = fl.bank_max || 0.2;
+              ts.bank = follow(ts.bank || 0, Math.max(-most, Math.min(most, lean)), step, 0.4); }
         }
         // The Sound terrain's land: this moment's sound becomes a new ridge at the far edge (D20).
-        this.soundLand.update(Math.min(dt, MAX_STEP_SEC), sound.levels, Math.min(Math.max(scene.burst || 0, 0), 1));
+        this.landTrip.update(Math.min(dt, MAX_STEP_SEC), scene.bar, beats.bpm, sound.levels, scene.burst, this.sceneState.from === 'terrain' || this.sceneState.to === 'terrain', this.soundLand.scroll);
+        this.soundLand.update(Math.min(dt, MAX_STEP_SEC), sound.levels, Math.min(Math.max(scene.burst || 0, 0), 1), this.landTrip.speed);
         // The Sound city (D48): sixteen bands of the sound, each smoothed, are the buildings' heights.
         {
             const ct = SETTINGS.city, cs = this.cityState, step = Math.min(dt, MAX_STEP_SEC), count = cs.bands.length;
@@ -5868,7 +7046,16 @@ class Demo {
             cs.bass = follow(cs.bass, kickIn(bass), step, kickSec(ct.bass_sec));
             // Down the street: `speed` blocks a second, `bass_speed` times faster at full bass (2400 blocks: 16 bands x the cross streets).
             cs.travel = (cs.travel + step * ct.speed * (1 + (ct.bass_speed - 1) * cs.bass)) % 2400;
+            cs.ball = follow(cs.ball || 0, this.motion.shapeName === 'disco' ? 1 : 0, step, (ct.ball || {}).fade_sec || 1.5);      // the mirror ball's spots come and go with it
             cs.near = follow(cs.near || 0, Math.min(Math.max(scene.energy || 0, 0), 1), step, ct.crystal_near_sec);       // the camera closes on the crystal as the music fills
+            this.cityTrip.update(step, beat, beats.bpm, ct, scene.burst || 0, this.sceneState.from === 'city' || this.sceneState.to === 'city');      // its districts
+            // The street's life (Dec 29, 2026): the beat within the bar, for the dancers (with no tempo to go by they keep dancing, at 120 a minute),
+            // and the traffic's clock, quicker when the music is fuller.
+            const phase = sound.beats ? sound.beats.barPhase || 0 : 0;
+            cs.phaseStill = phase === cs.phaseWas ? (cs.phaseStill || 0) + step : 0; cs.phaseWas = phase;
+            cs.freeBeat = ((cs.freeBeat || 0) + step * 2) % SETTINGS.beats_per_bar;
+            cs.beat = cs.phaseStill < 0.5 ? phase * SETTINGS.beats_per_bar : cs.freeBeat;
+            cs.cars = ((cs.cars || 0) + step * ct.life.car_speed * (1 + ct.life.car_energy * Math.min(Math.max(scene.energy || 0, 0), 1))) % 2400;
             // Which band a building takes changes every `order_bars` bars.
             const orders = ct.orders && ct.orders.length ? ct.orders : [0];
             if (cs.bar === null) cs.bar = scene.bar;
@@ -5878,6 +7065,10 @@ class Demo {
             }
             cs.morph = Math.min(cs.morph + step / Math.max(ct.morph_sec, 0.05), 1);
         }
+        // Video cuts (Dec 30, 2026): the cutter. It runs only while the scene shows; the players stand still otherwise.
+        { const st = this.sceneState, on = this.fixedScene === 'video' || (st && (st.from === 'video' || st.to === 'video'));
+          this.videoCuts.update(!!on, Math.min(dt, MAX_STEP_SEC), { barPhase: sound.beats ? sound.beats.barPhase || 0 : 0, energy: scene.energy || 0, burst: scene.burst || 0,
+                                bass: this.live ? this.live.bass || 0 : 0 }, SETTINGS.video); }
         // The Funhouse scene (D81): the music's flow walks the camera down the hall, the mids turn its head, the bass bends
         // the mirrors and each beat bows them, all eased. Every visit is another funhouse; a drop melts every mirror into another shape.
         {
@@ -5899,6 +7090,20 @@ class Demo {
             const beatAt = (sound.beats ? sound.beats.barPhase || 0 : 0) * SETTINGS.beats_per_bar, b = beatAt - Math.floor(beatAt);
             const ease = (lo, hi, v) => { const t = Math.min(Math.max((v - lo) / Math.max(hi - lo, 1e-6), 0), 1); return t * t * (3 - 2 * t); };
             fs.bow = follow(fs.bow, ease(0, fc.bow_rise, b) * (1 - ease(fc.bow_rise, 1, b)) * (0.35 + 0.65 * unit(scene.energy)), step, 0.05);
+            // The bulbs round the mirrors (Dec 30, 2026): the lit ones run on `per_beat` bulbs each beat, most of the way in the
+            // first part of the beat (`run_share`), so they move on the beat and rest before the next.
+            { const bl = fc.bulbs || {}; if (fs.lastBeatAt !== undefined && b < fs.lastBeatAt - 0.5) fs.beatsRun = ((fs.beatsRun || 0) + 1) % 4096; fs.lastBeatAt = b;
+              fs.chase = ((fs.beatsRun || 0) + ease(0, bl.run_share || 0.45, b)) * (bl.per_beat || 1); }
+            // The maze (Dec 29, 2026): another maze every visit; the music's flow walks it on; a drop opens the mirror the walker is trapped by.
+            const mz = fc.maze || {};
+            if (mz.on > 0) {
+                if ((on && !fs.mazeOn) || !this.funMaze.walker) { this.funMaze.make(mz.size, mz.loops, mz.branchy); this.funMaze.start(); }
+                const flowNow = scene.flow || 0, walked = Math.min(Math.max((flowNow - (fs.flowWas ?? flowNow)) * fc.walk, 0), 0.5 * mz.cell);
+                fs.flowWas = flowNow;
+                this.funMaze.update(step, walked, mz, fc.crystal_ahead, drop && !fs.mazeDropped);
+                fs.mazeDropped = drop;
+            }
+            fs.mazeOn = on;
         }
         // The Supernova scene (D84): the charge before a drop, the detonation on it, the ride after it. A drop it can see coming
         // (one marked in the track, or a breakdown the drop detector has heard) charges it; held by hand with none in sight, it
@@ -5958,6 +7163,12 @@ class Demo {
             ss.form += step / Math.max(sc.form_sec, 1) * (0.5 + ss.energy);
             const phase = 2 * Math.PI * (sound.beats ? sound.beats.barPhase || 0 : 0) * SETTINGS.beats_per_bar;
             ss.bx = follow(ss.bx, Math.cos(phase), step, 0.07); ss.by = follow(ss.by, Math.sin(phase), step, 0.07);
+            // The lamp (Dec 30, 2026): it swings slowly from side to side with the beat's count, and comes nearer on the kick.
+            { const lc = sc.lamp || {}, kick = kickIn(bass);
+              ss.lampX = (lc.swing || 0) * Math.sin(2 * Math.PI * this.shadowDance.beat / Math.max(lc.swing_beats || 16, 1));
+              ss.lampPush = follow(ss.lampPush || 0, kick, step, kick > (ss.lampPush || 0) ? (lc.push_sec || 0.12) : 0.35); }
+            // The rework: the puppeteer works out every dancer's skeleton for this frame (only while the scene is on screen).
+            if (sc.rework > 0 && (this.sceneState.from === 'shadows' || this.sceneState.to === 'shadows')) this.shadowDance.update(step, (sound.beats ? sound.beats.barPhase || 0 : 0) * SETTINGS.beats_per_bar, sc, ss.energy, sc.drop_jump * ss.jump);
         }
         // The Garden (D89): its clock leaps one step on every beat (and creeps on by itself when no beat is heard), and every
         // plant grows, flowers and seeds by it. A drop sends the garden a few beats ahead and lets every open flower's seeds go.
@@ -5988,6 +7199,47 @@ class Demo {
             for (const key in gs.to) {
                 gs.mid[key] = follow(gs.mid[key], gs.to[key], step, gc.shot_glide_sec);
                 gs.cam[key] = follow(gs.cam[key], gs.mid[key], step, gc.shot_glide_sec);
+            }
+        }
+        // Fibre optics as a circuit (Dec 30, 2026): the lead wire grows a joint on every beat (and creeps on by itself when no beat is
+        // heard), a drop sends it several joints ahead at once, a kick lifts the wires in a wave from the tip, and the camera, which
+        // stays with the tip, is dealt a close shot and a wide one in turn. Like the Garden's clock, it runs whether the scene is on or not.
+        {
+            const cc = SETTINGS.fibre.circuit || {}, cs = this.circuitState, fs = this.fibreState, step = Math.min(dt, MAX_STEP_SEC), unit = (v) => Math.min(Math.max(v || 0, 0), 1);
+            if (cc.on > 0) {
+                const burst = unit(scene.burst), dropped = burst > 0.5 && cs.lastBurst <= 0.5, win = Math.min(Math.max(Math.round(cc.window), 8), 64);
+                cs.lastBurst = burst;
+                cs.sinceBeat += step;
+                if (beat) { cs.target += cc.beat_step; cs.sinceBeat = 0; cs.beats += 1; }
+                else if (cs.sinceBeat > cc.idle_after_sec) cs.target += step * cc.idle_steps_per_sec;
+                if (dropped) cs.target += cc.drop_steps;
+                cs.head = follow(cs.head, cs.target, step, cc.grow_sec);
+                while (cs.first + cs.joints.length - 1 < Math.floor(cs.head) + 1) this.circuitGrow(cs, cc);
+                const keepFrom = Math.max(Math.floor(cs.head) - win, cs.start);
+                while (cs.first < keepFrom && cs.joints.length > 2) { cs.joints.shift(); cs.first++; }
+                cs.flex[0] = cs.kick.update(step, scene.kick, cc.hit_drift, cc.hit_span, cc.flex_rise_sec, cc.flex_fall_sec);
+                for (let k = 1; k < 4; k++) cs.flex[k] = follow(cs.flex[k], cs.flex[k - 1], step, cc.flex_lag_sec);
+                cs.travelTo += step * (cc.signal_speed + cc.signal_energy * fs.energy) + (beat ? cc.signal_beat : 0);
+                cs.travel = follow(cs.travel, cs.travelTo, step, cc.signal_glide_sec);
+                if (cs.travelTo > 64) { cs.travelTo -= 64; cs.travel -= 64; }
+                cs.colorTurn = (cs.colorTurn + step * (cc.color_speed + cc.color_mids * fs.mids)) % 64;
+                // The camera's eye stays with the tip, and knows which way the network lies from there (towards the joints behind).
+                const hk = Math.min(Math.max(Math.floor(cs.head) - cs.first, 0), cs.joints.length - 2), hf = Math.min(Math.max(cs.head - Math.floor(cs.head), 0), 1);
+                const ja = cs.joints[hk], jb = cs.joints[hk + 1], tip = [ja.x + (jb.x - ja.x) * hf, ja.y + (jb.y - ja.y) * hf];
+                cs.tip = tip;
+                for (let n = 0; n < 2; n++) cs.at[n] = follow(cs.at[n], tip[n], step, cc.cam_follow_sec);
+                const behind = cs.joints[Math.max(hk - 6, 0)], bx = behind.x - tip[0], by = behind.y - tip[1], bl = Math.hypot(bx, by);
+                if (bl > 0.5) { cs.back[0] = follow(cs.back[0], bx / bl, step, cc.back_sec); cs.back[1] = follow(cs.back[1], by / bl, step, cc.back_sec); }
+                if (cs.beats >= cc.shot_beats || dropped) {
+                    cs.beats = 0; cs.wide = !cs.wide; cs.to = this.circuitShot(cc, cs.wide);
+                    if (Math.random() < cc.turn_back_chance) cs.wayTo = -cs.wayTo;
+                }
+                cs.way = follow(cs.way, cs.wayTo, step, cc.shot_glide_sec);
+                cs.yaw = (cs.yaw + step * (cc.orbit + cc.orbit_mids * fs.mids) * cs.way + Math.PI * 2) % (Math.PI * 2);
+                for (const key in cs.to) {
+                    cs.mid[key] = follow(cs.mid[key], cs.to[key], step, cc.shot_glide_sec);
+                    cs.cam[key] = follow(cs.cam[key], cs.mid[key], step, cc.shot_glide_sec);
+                }
             }
         }
         // Fibre optics (D71): the music moves the pulses along the strands, the bass opens the bundle, the mids turn it.
@@ -6033,6 +7285,44 @@ class Demo {
                 fs.formMix = Math.min(fs.formMix + step / Math.max(sp.form_sec, 0.1), 1);
                 const e = ease(fs.formMix);
                 fs.formNow = fs.formFrom.map((a, k) => a + (fs.formTo[k] - a) * e);
+            }
+            // The ride (Dec 29, 2026): when the scene comes on, and every `every_bars` after, the tree draws back into the crystal
+            // (`draw_bars`), one cable grows in from far off over `lead_bars` (the beat moves it on: `beat_share` of its way comes
+            // on the beats; a drop brings it home at once) with the camera on its tip, and as it arrives the tree grows out again
+            // over `bloom_bars` while the camera pulls back. The cable keeps its place in the picture while it leads (the tree
+            // turns, the cable's side does not), and from its arrival it turns with the tree.
+            const rd = fc.ride || {}, r = fs.ride, showing = this.sceneState.from === 'pipes' || this.sceneState.to === 'pipes';
+            if (!(rd.on > 0) || !(sp.on > 0) || !this.fibreSpray.ready()) {      // (until the strands' shaders are built the first build's tree is drawn, and the ride waits)
+                r.phase = 'off'; r.showing = false;
+                for (const key of ['x', 'y', 'k', 'wide']) r[key] = follow(r[key], 0, step, 0.6);
+            } else {
+                const barSec = SETTINGS.beats_per_bar * 60 / Math.min(Math.max(beats.bpm || 120, 60), 200);
+                const lead = () => { r.phase = 'lead'; r.z = 0; r.zTo = 0; r.y = 0; r.x = 1; r.wCam = (Math.random() < 0.5 ? Math.PI + rd.side : -rd.side) + 0.2 * (Math.random() - 0.5); };
+                if ((showing && !r.showing) || r.phase === 'off') lead();
+                r.showing = showing;
+                if (beat) r.beats += 1;
+                if (r.phase === 'tree') {
+                    if (r.beats >= rd.every_bars * SETTINGS.beats_per_bar) { r.phase = 'draw'; r.t = 0; }
+                } else if (r.phase === 'draw') {
+                    r.t = Math.min(r.t + step / Math.max(rd.draw_bars * barSec, 0.2), 1);
+                    r.x = ease(r.t); r.y = 1 - r.x;
+                    if (r.t >= 1) lead();
+                } else if (r.phase === 'lead') {
+                    // While the scene is still fading in over the one before, the cable waits at its far end: the ride is not spent under the fade.
+                    const st2 = this.sceneState, shown = st2.from === 'pipes' ? 1 : st2.to === 'pipes' ? Math.min(Math.max(st2.fade, 0), 1) : 0, go = shown * shown * shown;
+                    const whole = Math.max(rd.lead_bars, 0.25);
+                    r.zTo = dropped ? 1 : Math.min(r.zTo + go * (step / (whole * barSec) * (1 - rd.beat_share) + (beat ? rd.beat_share / (whole * SETTINGS.beats_per_bar) : 0)), 1);
+                    r.z = follow(r.z, r.zTo, step, 0.3);
+                    r.y = follow(r.y, 1, step, 0.4);
+                    r.w = r.wCam - fs.turn;
+                    if (r.z > 0.985) { r.phase = 'bloom'; r.t = 0; r.beats = 0; r.z = follow(r.z, 1, step, 0.05); }
+                } else {
+                    r.t = Math.min(r.t + step / Math.max(rd.bloom_bars * barSec, 0.2), 1);
+                    r.x = 1 - ease(r.t); r.z = follow(r.z, 1, step, 0.2); r.y = follow(r.y, 1, step, 0.4);
+                    if (r.t >= 1) r.phase = 'tree';
+                }
+                r.k = follow(r.k, r.phase === 'lead' ? 1 : 0, step, r.phase === 'lead' ? rd.follow_sec : 0.45 * rd.bloom_bars * barSec);
+                r.wide = r.phase === 'bloom' ? follow(r.wide, 1, step, 0.3 * rd.bloom_bars * barSec) : r.phase === 'tree' ? follow(r.wide, 0, step, 0.4 * rd.settle_bars * barSec) : r.wide;
             }
         }
         // The Glass pipes scene (D51): the tubes grow with the beat; full, they stay, draw back, and a new set starts.
@@ -6167,6 +7457,7 @@ class Demo {
             ls.morph = Math.min(ls.morph + step / Math.max(lq.morph_sec, 0.05), 1);
         }
         // The Twin vortex's rings step round on every beat and widen with the bass (D24).
+        this.vortexTrip.update(Math.min(dt, MAX_STEP_SEC), beat, beats.bpm, SETTINGS.vortex, scene.burst || 0, this.sceneState.from === 'vortex' || this.sceneState.to === 'vortex');      // its camera's places (Dec 29, 2026)
         {
             const vx = SETTINGS.vortex, vs = this.vortexState, step = Math.min(dt, MAX_STEP_SEC);
             const beat = (((beats.barPhase || 0) * SETTINGS.beats_per_bar) % 1 + 1) % 1;      // 0 to 1 through the beat
@@ -6185,7 +7476,34 @@ class Demo {
             vs.drive = follow(vs.drive || 0, there > 0.5 ? 1 : 0, step, there > 0.5 ? vx.drive_rise_sec : vx.drive_fall_sec);
             const energy = Math.min(Math.max(scene.energy || 0, 0), 1) * vs.drive;
             vs.cam = follow(vs.cam || 0, energy, step, vx.cam_sec);
-            const moved = gone * vx.step_turns + step * (vx.pace_quiet + (vx.pace_loud - vx.pace_quiet) * energy + vx.kick_surge * vs.wind);
+            // (Dec 30, 2026; the owner picked it from the suggestions) A build pulls the particles in round the crystal, spinning
+            // faster, and the drop throws them out. `charge`: how near the next drop is, as far as anyone can tell (a drop marked
+            // in the track, or the drop detector armed by a build). With no drop known the figure still breathes with the
+            // phrase: it draws in over the last bars of every `every_bars` and lets go on the bar line, without a drop.
+            { const bc = vx.build || {}, snd = this.sound || {}, barSec = SETTINGS.beats_per_bar * 60 / Math.min(Math.max(beats.bpm || 120, 60), 200);
+              const dropNow = (scene.burst || 0) > 0.9;
+              if (dropNow && !vs.inDrop) { vs.throwTo = 1; vs.barsSince = 0; vs.phrase = 0; }
+              vs.inDrop = dropNow; vs.barsSince = (vs.barsSince || 0) + step / barSec;
+              let want = 0, known = false;
+              const at = snd.markedDrops && snd.markedDrops.length && snd.trackTime ? snd.trackTime() : null;
+              if (at !== null) for (const mark of snd.markedDrops) if (mark > at) {
+                  const bars = (mark - at) / barSec;
+                  if (bars < (bc.charge_bars || 4) + 8) known = true;
+                  want = Math.max(want, 1 - bars / Math.max(bc.charge_bars || 4, 0.5));
+              }
+              if (snd.drops && snd.drops.armed) { vs.armedFor = (vs.armedFor || 0) + step; known = true; want = Math.max(want, vs.armedFor / Math.max(bc.build_sec || 8, 0.5)); } else vs.armedFor = 0;
+              const every = bc.every_bars || 0;
+              if (every > 0) {
+                  const phrase = Math.floor(vs.barsSince / every), into = vs.barsSince - phrase * every;
+                  if (!known) want = Math.max(want, (bc.breath || 0) * (into - (every - (bc.breath_bars || 2))) / Math.max(bc.breath_bars || 2, 0.25));
+                  if (phrase !== (vs.phrase || 0)) { if (!known && !dropNow) vs.throwTo = Math.max(vs.throwTo || 0, bc.breath || 0); vs.phrase = phrase; }
+              }
+              want = Math.min(Math.max(want, 0), 1) * (1 - Math.min(scene.burst || 0, 1));
+              vs.charge = follow(vs.charge || 0, want, step, want > (vs.charge || 0) ? 0.8 : 0.2);
+              vs.throwTo = follow(vs.throwTo || 0, 0, step, bc.throw_sec || 1.8);
+              vs.thrown = follow(vs.thrown || 0, vs.throwTo, step, vs.throwTo > (vs.thrown || 0) ? 0.14 : 0.25);
+              vs.reach = (1 - (bc.pull || 0) * vs.charge) * (1 + (bc.throw || 0) * vs.thrown); }
+            const moved = gone * vx.step_turns + step * (vx.pace_quiet + (vx.pace_loud - vx.pace_quiet) * energy + vx.kick_surge * vs.wind + ((vx.build || {}).spin || 0) * (vs.charge || 0));
             vs.last = eased; vs.spin = (vs.spin + moved) % 64;
             vs.bass = follow(vs.bass, kickIn(bass), step, kickSec(vx.bass_sec));
             // While they step the particles stretch into streaks (rush), and the mids turn the whole figure (sway).
@@ -6198,12 +7516,17 @@ class Demo {
             // (never the one it has); after a drop both do. So one is nearly always melting while the other holds.
             const figures = vx.figures && vx.figures.length ? vx.figures : [0];
             if (vs.bar === null) { vs.bar = scene.bar; vs.moveBar = scene.bar; }
+            if (!vs.gemTo[0] && !vs.gemTo[1] && vx.gems && vx.gems.kinds && vx.gems.kinds.length) for (let i = 0; i < 2; i++) vs.gemFrom[i] = vs.gemTo[i] = vx.gems.kinds[Math.floor(Math.random() * vx.gems.kinds.length)];
             const dropping = this.motion.explosion.amount > 0.5, dropNow = dropping && !vs.dropped;
             vs.dropped = dropping;
             const retake = (set) => {
                 const others = figures.filter((f) => f !== vs.to[set]);
                 vs.from[set] = vs.morphs[set] > 0.5 ? vs.to[set] : vs.from[set];
                 vs.to[set] = others.length ? others[Math.floor(Math.random() * others.length)] : figures[0];
+                // Its particles take another shape with it (Dec 29, 2026).
+                const kinds = vx.gems && vx.gems.kinds && vx.gems.kinds.length ? vx.gems.kinds : [0], otherKinds = kinds.filter((k) => k !== vs.gemTo[set]);
+                vs.gemFrom[set] = vs.morphs[set] > 0.5 ? vs.gemTo[set] : vs.gemFrom[set];
+                vs.gemTo[set] = otherKinds.length ? otherKinds[Math.floor(Math.random() * otherKinds.length)] : kinds[0];
                 vs.morphs[set] = 0;
             };
             if (dropNow) { retake(0); retake(1); vs.bar = scene.bar; }
@@ -6338,15 +7661,35 @@ class Demo {
             this.aliveBeat = follow(this.aliveBeat || 0, gate, aliveStep, gate ? al.beat_rise : al.beat_fall);
             this.aliveSway = follow(this.aliveSway || 0, this.aliveSide || 1, aliveStep, al.sway_sec);
             const aliveOn = aliveShare(st.from) + (aliveShare(st.to) - aliveShare(st.from)) * st.fade;
+            // A drop's energy (settings.json "drop_light"): the shock ring, the push in, the sparks and the heart of light.
+            const dl = SETTINGS.drop_light, fx = this.dropFx || (this.dropFx = { age: -1, home: -1, was: 0, heart: 0, seed: 0 });
+            const apart = Math.min(Math.max(values.explode || 0, 0), 1), dropShare = (name) => (dl.scenes && dl.scenes[name]) ?? 1;
+            const dropOn = (dl.on ? 1 : 0) * (dropShare(st.from) + (dropShare(st.to) - dropShare(st.from)) * st.fade);
+            const smoothShare = (name) => (fin.smooth_scenes && fin.smooth_scenes[name]) ?? 1;
+            const smoothOn = (fin.smooth_edges || 0) * (smoothShare(st.from) + (smoothShare(st.to) - smoothShare(st.from)) * st.fade);
+            if (apart > 0.02 && fx.was <= 0.02) { fx.age = 0; fx.home = -1; fx.seed = Math.random(); }          // it breaks
+            else if (fx.age >= 0) { fx.age += aliveStep; if (apart <= 0 && fx.age > dl.spark_sec) fx.age = -1; }
+            if (apart < 0.6 && fx.was >= 0.6 && fx.age > 1) fx.home = 0;                                       // the pieces are on their way home
+            else if (fx.home >= 0) { fx.home += aliveStep; if (fx.home > dl.home_sec) fx.home = -1; }
+            fx.was = apart;
+            fx.heart = follow(fx.heart, apart > 0.05 ? 1 : 0, aliveStep, apart > 0.05 ? dl.heart_in_sec : dl.heart_out_sec);
+            const out = fx.age >= 0 ? 1 - Math.exp(-fx.age / Math.max(dl.shock_sec, 0.05) * 2.2) : 0, back = fx.home >= 0 ? fx.home / Math.max(dl.home_sec, 0.05) : 0;
+            const shockAt = fx.home >= 0 ? dl.shock_reach * 0.6 * (1 - ease(back)) : dl.shock_reach * out;
+            const shockBy = fx.home >= 0 ? dl.home_shock * Math.sin(Math.PI * back) : fx.age >= 0 ? dl.shock * (1 - out) * Math.min(fx.age / 0.05, 1) : 0;
+            const punch = fx.age >= 0 ? dl.punch * Math.exp(-fx.age / Math.max(dl.punch_sec, 0.05) * 3) * (1 - Math.exp(-fx.age / 0.07)) : 0;
+            const tint = [0, 1, 2].map((k) => 0.5 * this.palette[2][k] + 0.5 * this.palette[3][k]);
             this.finishPass.draw(into && into.framebuffer, width, height, {
                 uAlive: al.amount * (1 + al.energy * this.aliveMusic) * aliveOn, uAliveAt: this.aliveAt,
                 uPulse: [al.pulse * this.aliveKick * aliveOn, al.wave * this.aliveMusic * aliveOn, this.aliveWave, al.wave_long],
                 uPulseGo: this.aliveGo.map((v) => al.pulse * v * aliveOn),
                 uBeat: [al.beat * this.aliveBeat * heard * aliveOn, al.sway * this.aliveSway * heard * aliveOn],
                 uAliveCell: [al.cell, al.cell * al.fine], uAliveCalm: [this.crystalAt, 0.5, al.crystal_calm * inPlace, al.crystal_reach],
-                uRes: res, uContrast: fin.contrast, uRich: fin.rich, uGlow: fin.glow, uHalo: fin.halo, uSoft: fin.soft, uSoftFrom: fin.soft_from, uFringe: fin.fringe,
+                uDrop: [shockAt, shockBy * dropOn, dl.heart * fx.heart * dropOn, punch * dropOn], uDropSparks: [fx.age, fx.age >= 0 ? dl.spark_sec : 0, dl.spark_far, fx.seed],
+                uDropTint: [tint[0], tint[1], tint[2], dl.sparks * dropOn],
+                uName: [this.nameOver || 0, this.nameSwell || 0, SETTINGS.name.fringe || 0, SETTINGS.name.shade || 0],
+                uRes: res, uSmooth: smoothOn, uContrast: fin.contrast, uRich: fin.rich, uGlow: fin.glow, uHalo: fin.halo, uSoft: fin.soft, uSoftFrom: fin.soft_from, uFringe: fin.fringe,
                 uHighlights: fin.highlights, uTone: fin.tone, uWarm: fin.warm || 0, uLift: fin.lift, uEdge: fin.edge, uEdgeFrom: fin.edge_from, uGrain: fin.grain, uTime: now,
-            }, { sIn0: this.unfinished.texture, sIn1: this.glowA.texture, sIn2: this.softA.texture, sIn3: this.haloA.texture });
+            }, { sIn0: this.unfinished.texture, sIn1: this.glowA.texture, sIn2: this.softA.texture, sIn3: this.haloA.texture, sName: this.nameTexture });
         }
         if (into && this.blackout < 1) {
             this.mixPass.draw(null, width, height, { uMix: this.blackout }, { uA: this.output.texture, uB: this.black });
@@ -6396,5 +7739,5 @@ function lookFromName(name, roll, cfg) {
     return { key, roll, palette, shape, controls, scenes };
 }
 
-window.QRTZDemo = { lookFromName, lookKey, Demo, TouchField, NightShow, SETTINGS, Sound, CrystalMotion, SceneClock, SceneBrain, Mood, Terrain, BeatTracker, GlassBreak };
+window.QRTZDemo = { lookFromName, lookKey, Demo, TouchField, NightShow, SETTINGS, TEST_BUILD, Sound, CrystalMotion, SceneClock, SceneBrain, Mood, Terrain, BeatTracker, GlassBreak };
 })();

@@ -734,6 +734,7 @@ uniform float uShardLean;    // how far a piece's face leans from the screen as 
 uniform float uShardFlash;   // brightness of the flash when a piece's face catches a lamp
 uniform float uShardClear;   // how much of the picture behind shows through a piece, bent by its lean
 uniform float uShardBend;    // how far a leaning piece bends the picture behind it, in picture heights
+uniform float uShardSplit;   // how far a piece parts the colours of what shows through it, as cut glass does (0: not, as before)
 uniform float uShardBevel;   // width of a piece's cut edge, which is bright toward the light and dark away from it
 // No two drops alike (D45): each drop cuts the crystal afresh and sends the pieces its own way.
 uniform vec2 uShardSeed;     // this drop's own cut: moves every piece's place and chance
@@ -902,7 +903,11 @@ vec4 pieceAt(Shard sh, vec2 cell, vec2 screen, vec2 p) {
     float turnedBy = spin + uCloudTurn; vec2 lift = vec2(cos(turnedBy) * across.x - sin(turnedBy) * across.y, sin(turnedBy) * across.x + cos(turnedBy) * across.y);
     vec2 leanTo = mix(vec2(cos(tumble), sin(tumble)), lift * sin(over) * 1.6, uShardTumble.x * (1.0 - sh.solid));
     vec3 face = normalize(vec3(leanTo * uShardLean * e, -1.0));
-    vec3 behind = texture(uPicture, toUV(screen) + face.xy * uShardBend / vec2(aspect, 1.0)).rgb;
+    // (Dec 29, 2026) What shows through a piece is bent a little further for the red than for the blue, so its colours part as through cut glass.
+    vec2 bendBy = face.xy * uShardBend / vec2(aspect, 1.0);
+    vec3 behind = uShardSplit > 0.0
+        ? vec3(texture(uPicture, toUV(screen) + bendBy * (1.0 + uShardSplit)).r, texture(uPicture, toUV(screen) + bendBy).g, texture(uPicture, toUV(screen) + bendBy * (1.0 - uShardSplit)).b)
+        : texture(uPicture, toUV(screen) + bendBy).rgb;
     color.rgb = mix(color.rgb, behind * color.a, uShardClear * e);
     vec3 mirrored = reflect(vec3(0.0, 0.0, 1.0), face);
     float lamp = max(dot(mirrored, normalize(vec3(-0.45, 0.6, -0.66))), dot(mirrored, normalize(vec3(0.62, 0.35, -0.7))));
