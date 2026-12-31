@@ -207,6 +207,10 @@
   .rotation { margin-top: 6px; font-size: 12px; color: var(--muted, var(--faint)); }
   .rotation summary { cursor: pointer; padding: 2px 0; }
   .rotation-list { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 2px 8px; margin: 6px 0 4px; }
+  /* Open, the list floats over the card as a panel (Dec 30, 2026): with 25 scenes most of its tick boxes were out of view
+     inside the card, where nothing scrolls. The script places it above its heading; a click anywhere else closes it. */
+  .rotation[open] > .rotation-list { position: fixed; z-index: 40; margin: 0; padding: 8px 10px; grid-template-columns: repeat(4, minmax(0, 1fr)); overflow-y: auto;
+                                     background: #11141B; border: 1px solid #2B3242; border-radius: 8px; box-shadow: 0 10px 28px rgba(0, 0, 0, 0.6); }
   .rotation-list label { display: flex; align-items: center; gap: 6px; min-height: 24px; color: var(--text); cursor: pointer; }
   .rotation-list label.near { font-weight: 600; }
   .rotation-list input { accent-color: #8A93A6; margin: 0; }
@@ -330,6 +334,10 @@
   /* A button's key (docs/operator-panel.md: "each button shows its key"). */
   kbd { font: 500 11px/1 var(--mono); color: var(--muted); border: 1px solid var(--button-border); border-radius: 4px; padding: 2px 5px; }
   .grid.four kbd { position: absolute; right: 4px; bottom: 3px; border: 0; padding: 0; font-size: 10px; }
+  /* The test build's Experimental mark (settings.json test_build.experimental): small text along the foot of the button. */
+  .choice.sampled { padding-bottom: 9px; }
+  .choice .sample-tag { position: absolute; left: 0; right: 0; bottom: 4px; text-align: center; font: 600 8px/1 var(--mono); letter-spacing: 0.08em; text-transform: uppercase; color: var(--muted); pointer-events: none; }
+  .choice.staged .sample-tag, .choice[aria-pressed="true"] .sample-tag { color: inherit; opacity: 0.75; }
   .stage.blackout .tag { color: var(--wait); }
 
   /* The Keys panel: a solid sheet over the page, the keys in cards by group, like the project's Help. */
@@ -360,6 +368,18 @@
   .help-topic p, .help-topic li { color: var(--text-2); font-size: 13px; line-height: 1.55; }
   .help-topic p { margin: 0; }
   .help-topic ol { margin: 0; padding-left: 20px; display: grid; gap: 6px; }
+  /* The guide: a box that finds a feature, rows of name and what it does, a quiet footnote, and the longer notes folded away. */
+  .keys-head .guide-find { width: 200px; max-width: 40vw; padding: 7px 10px; border-radius: 8px; border: 1px solid var(--card-border); background: var(--card); color: var(--text); font: 13px var(--sans); }
+  .keys-head .guide-find:focus { outline: none; border-color: var(--link); }
+  .help-topic dt { color: var(--text); font-size: 13px; font-weight: 600; }
+  .help-topic dd { font-size: 13px; line-height: 1.5; }
+  .help-topic .keys-group dl { gap: 8px 14px; }
+  .help-topic .guide-foot { margin-top: 10px; color: var(--muted); font-size: 12px; }
+  .help-topic .more { margin-top: 10px; }
+  .help-topic .more summary { cursor: pointer; color: var(--link); font-size: 12px; }
+  .help-topic .more p { margin-top: 6px; font-size: 12px; }
+  .help.finding .help-topic { columns: 2 340px; }
+  @media (max-width: 720px) { .help-topic .keys-group dl { grid-template-columns: 1fr; gap: 2px 0; } .help-topic dd { margin-bottom: 8px; } .help-topic dt { white-space: normal; } }
   .help-topic b { color: var(--text); font-weight: 600; }
   .help-topic code { font: 12px var(--mono); color: var(--text); background: #0F1116; border: 1px solid var(--card-border); border-radius: 4px; padding: 0 4px; }
   .help-lead { margin: 0 0 12px !important; color: var(--muted) !important; }
@@ -542,7 +562,8 @@
     .bar .log li { overflow: hidden; text-overflow: ellipsis; flex: 0 1 auto; }
     .bar .log li:first-child { flex: 0 0 auto; max-width: 100%; }
   }
-  @media (min-width: 1100px) and (max-height: 680px) {
+  /* Up to 720 px tall since Dec 30, 2026 (it was 680): at 1100 x 700 the Scene card's last row and Auto's scenes were out of view. */
+  @media (min-width: 1100px) and (max-height: 720px) {
     .c-staged { gap: 4px; padding: 6px 10px; }
     .c-staged .take-why { display: none; }
     .c-staged .btn.take { min-height: 34px; }
@@ -552,6 +573,17 @@
     .grid.four .btn { min-height: 30px; }
     .scene-note { display: none; }
     .slider .track { height: 21px; }
+  }
+  /* Windows 1100 to 1279 px wide (Dec 30, 2026): the pictures, and so the TAKE card's row beside them, are under about
+     280 px tall there, and the card's last buttons (Blackout, Hanging light) were cut off. The same tighter card as in a
+     short window. */
+  @media (min-width: 1100px) and (max-width: 1279px) {
+    .c-staged { gap: 4px; padding: 6px 10px; }
+    .c-staged .take-why { display: none; }
+    .c-staged .btn.take { min-height: 34px; }
+    .send-btn { min-height: 28px; }
+    .send h2, .now h2 { margin-bottom: 3px; }
+    .c-staged .quick .btn { min-height: 24px; }
   }
   /* One grid for the whole wide window (Dec 27, 2026). Program stays on the right with the TAKE column beside it,
      the look card under them, and the left column is Controls. With clicks going Live, Preview is put away and
@@ -586,9 +618,11 @@
     /* Clicks go to Preview: the meters in one line. */
     body:not(.to-program) .c-inputs { display: flex; align-items: center; gap: 14px; padding: 3px 10px; overflow: hidden; white-space: nowrap; }
     body:not(.to-program) .c-inputs > .card-head, body:not(.to-program) .c-inputs .link-note, body:not(.to-program) .c-inputs .live-crystal { display: none; }
+    /* Dec 30, 2026: a long tempo line ("beat from the computer sound (audio)") squeezed the three meters to nothing. In this one-line row the
+       line is left out (the chip at the top says the same: "100 BPM · computer sound") and the meters keep their room. */
     body:not(.to-program) .c-inputs .tempo { margin: 0; flex: none; }
-    body:not(.to-program) .c-inputs .tempo .what { flex: none; }
-    body:not(.to-program) .c-inputs .meter-row { margin: 0; flex: 1 1 60px; grid-template-columns: auto 1fr; gap: 6px; }
+    body:not(.to-program) .c-inputs .tempo .what { display: none; }
+    body:not(.to-program) .c-inputs .meter-row { margin: 0; flex: 1 0 92px; grid-template-columns: auto 1fr; gap: 6px; }
     body:not(.to-program) .c-inputs .flags { margin: 0; flex: none; flex-wrap: nowrap; }
     /* Colours: the palettes in one row, the Look filters under them. */
     .lower[data-look=colours] > .c-look { display: block; }
@@ -725,7 +759,7 @@
       <span class="chip beats" id="chip_beats" hidden role="img" aria-label="Beat counter"><i></i><i></i><i></i><i></i></span>
     </div>
     <nav>
-      <button type="button" id="keys_button" aria-haspopup="dialog" title="The keys and the panel (?)">Help</button>
+      <button type="button" id="keys_button" aria-haspopup="dialog" title="The guide: every feature and how to use it (?)">Guide</button>
       <a href="how.html" target="qrtz_how" id="how_link">How it works</a>
     </nav>
   </header>
@@ -895,6 +929,8 @@
         <div class="photo-actions" id="photo_actions">
           <button class="btn" id="photo_next" title="The next picture in the strip">Next <kbd>I</kbd></button>
           <button class="btn choice" id="photo_none" aria-pressed="false" title="No photo: the crystal and the scene in the palette's own colours">None <kbd>O</kbd></button>
+          <button class="btn choice" id="video_link" aria-pressed="false" title="Link a video file for the Video cuts scene: played from where it is, without its sound, never copied">Video…</button>
+          <input type="file" id="video_file" accept="video/*" hidden>
           <button class="btn" id="photo_remove" hidden title="Move the picture on screen to the removed folder">Remove</button>
           <button class="btn" id="photo_rescan" hidden title="Look in the pictures folder again">Rescan</button>
         </div>
@@ -1032,135 +1068,227 @@
 
 </div>
 
-<!-- Help: a card for each subject across the top; clicking one shows only that subject below.
+<!-- The guide (the owner, Dec 29, 2026: "a readme in qrtz that breaks all the features down and how to use them ... straight to the point"):
+     every feature as a short row, what it is and how to use it. A card for each subject across the top; clicking one shows only that subject below.
+     The box at the top finds a feature in every subject at once. The scenes are listed from the panel's own names and descriptions.
      The Keys subject is made from the same list the keys run from (see "Keys and quick actions").
      Parts marked "app" need the desktop app; on the website they say so. -->
 <dialog class="keys-panel help" id="keys_panel" aria-labelledby="keys_title">
   <div class="keys-head">
-    <h2 id="keys_title">Help</h2>
-    <span class="note">Pick a subject.</span>
+    <h2 id="keys_title">QRTZ guide</h2>
+    <span class="note">Every feature, and how to use it. Pick a subject, or search.</span>
+    <input type="search" class="guide-find" id="guide_find" placeholder="Find a feature" aria-label="Find a feature in the guide" autocomplete="off">
     <button class="btn" id="keys_close">Close <kbd>Esc</kbd></button>
   </div>
-  <div class="help-cards" role="tablist" aria-label="Help subjects">
-    <button class="help-card" role="tab" data-help="start" aria-selected="true"><b>Getting started</b><span>Sound, pictures and the first minute</span></button>
-    <button class="help-card" role="tab" data-help="keys" aria-selected="false"><b>Keys</b><span>Every shortcut, by group</span></button>
+  <div class="help-cards" role="tablist" aria-label="Guide subjects">
+    <button class="help-card" role="tab" data-help="start" aria-selected="true"><b>Start here</b><span>The first minute, in five steps</span></button>
     <button class="help-card" role="tab" data-help="stage" aria-selected="false"><b>Preview and TAKE</b><span>Try a change before it goes out</span></button>
-    <button class="help-card" role="tab" data-help="scenes" aria-selected="false"><b>Scenes and crystal</b><span>What the tempo picks, holding one</span></button>
-    <button class="help-card" role="tab" data-help="photos" aria-selected="false"><b>Photos and album art</b><span>The deck, dropping pictures, R</span></button>
-    <button class="help-card" role="tab" data-help="textures" aria-selected="false"><b>Textures and Poly Haven</b><span>Images inside the crystal, G</span></button>
-    <button class="help-card" role="tab" data-help="outputs" aria-selected="false"><b>Screens at the venue</b><span>Outputs on one or more displays</span></button>
-    <button class="help-card" role="tab" data-help="controls" aria-selected="false"><b>Controls and show</b><span>Sliders, waves, drop, blackout, light, clips</span></button>
-    <button class="help-card" role="tab" data-help="phone" aria-selected="false"><b>Phone page</b><span>Backup controls from a phone</span></button>
-    <button class="help-card" role="tab" data-help="inputs" aria-selected="false"><b>Inputs, tempo and log</b><span>Link, meters, flags, messages</span></button>
+    <button class="help-card" role="tab" data-help="live" aria-selected="false"><b>Live buttons</b><span>Drop, Dive, Orbit, Blackout</span></button>
+    <button class="help-card" role="tab" data-help="scenes" aria-selected="false"><b>Scenes</b><span>All of them, Auto, holding one</span></button>
+    <button class="help-card" role="tab" data-help="look" aria-selected="false"><b>Crystal and colours</b><span>Shapes, palettes, filters</span></button>
+    <button class="help-card" role="tab" data-help="pictures" aria-selected="false"><b>Pictures</b><span>Photos, album art, shaders, textures</span></button>
+    <button class="help-card" role="tab" data-help="controls" aria-selected="false"><b>Controls</b><span>Sliders, Push, Mood, your name</span></button>
+    <button class="help-card" role="tab" data-help="sound" aria-selected="false"><b>Sound and tempo</b><span>Tracks, microphone, Ableton Link</span></button>
+    <button class="help-card" role="tab" data-help="share" aria-selected="false"><b>Share and record</b><span>Looks for friends, clips, video</span></button>
+    <button class="help-card" role="tab" data-help="screens" aria-selected="false"><b>Screens and phone</b><span>The venue's displays, phone remote</span></button>
+    <button class="help-card" role="tab" data-help="keys" aria-selected="false"><b>Keys</b><span>Every shortcut, by group</span></button>
   </div>
+  <p class="help-lead guide-none" id="guide_none" hidden>Nothing in the guide matches that. Try one word, such as <b>drop</b> or <b>photo</b>.</p>
 
   <div class="help-topic" data-topic="start">
-    <section class="keys-group"><h3>Give it sound</h3><ol>
-      <li>Click <b>Play the demo track</b>, or <b>Open a track</b> to play your own file, or <b>Microphone</b> to listen to the room, or <b>Computer sound</b> to listen to whatever this computer is playing (Spotify, YouTube, DJ software). On the website it needs Chrome or Edge (Firefox and Safari can't share sound with a page), and Chrome asks what to share: for Spotify and other apps (Windows), click the screen under <i>Entire screen</i> and turn on <i>Also share system audio</i> (the apps aren't in the list: their sound comes with the screen); for music in another Chrome tab, pick it under <i>Chrome tab</i> and tick <i>Also share tab audio</i>. A <i>Window</i> brings no sound. Only the sound is used; the picture is never shown or saved.</li>
-      <li>In the app with DJ software running, turn on <b>Ableton Link</b> there (Rekordbox, Serato, Traktor, Engine DJ, Live): QRTZ follows its tempo and never changes it.</li>
-      <li>The Sound levels card shows the BPM and where it comes from. Within a few seconds the crystal turns with the beat, swells with the bass and sparkles with the treble.</li>
+    <section class="keys-group"><h3>The first minute</h3><ol>
+      <li><b>Give it sound.</b> In the bottom bar, click <b>Demo track</b>, <b>Open a track</b>, <b>Microphone</b> or <b>Computer sound</b>.</li>
+      <li><b>Give it a picture.</b> Click one in <b>Photos</b>, or drop your own pictures on the window.</li>
+      <li><b>Try a change.</b> Click a scene, a crystal or a palette. It shows in <b>Preview</b>, on the left, first.</li>
+      <li><b>Send it out.</b> Press <b>TAKE</b>. On the next bar it lands in <b>Program</b>, on the right: what the audience sees.</li>
+      <li><b>Fill the screen.</b> Click the screen button on Program. Esc brings the panel back.</li>
     </ol></section>
-    <section class="keys-group"><h3>Give it pictures</h3><ol>
-      <li>Click a picture in the <b>Photos</b> card, or drop pictures anywhere on the window.</li>
-      <li>The crystal refracts the picture, and the colours come from it.</li>
-      <li>In the app, the Photos card lists the project's <code>images/</code> folder; pictures you drop are copied there.</li>
-    </ol></section>
-    <section class="keys-group"><h3>The screen</h3><p><b>Program</b> (red frame, on the right) is what the audience sees. <b>Preview</b> (green frame, on the left) shows what you've staged, and <b>TAKE</b> between them sends it across. Below: <b>Scene</b>, <b>Crystal</b> and <b>Colours</b>, the media browser (Photos, Album art, Shaders, Textures), <b>Controls</b> and <b>Inputs</b>. The bar at the bottom has the sound and the log. <b>Help</b> and the <b>?</b> key open this sheet.</p></section>
-  </div>
-
-  <div class="help-topic" data-topic="keys" hidden>
-    <p class="help-lead">Keys work while this window is in front; click it once first. Greyed ones aren't in the app yet. Ctrl, Alt and Cmd combinations are left to the menus.</p>
-    <div class="keys-groups" id="keys_groups"></div>
+    <section class="keys-group"><h3>Where things are</h3><dl>
+      <div><dt>Top</dt><dd>Preview on the left, Program on the right, TAKE and the live buttons between them.</dd></div>
+      <div><dt>Middle</dt><dd>What the picture is made of: Scene, Crystal, Colours, Photos, Album art, Shaders and Textures.</dd></div>
+      <div><dt>Right</dt><dd>Controls: the sliders, Push, Mood and your name.</dd></div>
+      <div><dt>Bottom bar</dt><dd>The sound, Save clip, the log and Share look.</dd></div>
+      <div><dt>Guide <kbd>?</kbd></dt><dd>This sheet. The box at the top finds any feature by name.</dd></div>
+    </dl></section>
   </div>
 
   <div class="help-topic" data-topic="stage" hidden>
-    <section class="keys-group"><h3>Stage, then TAKE</h3><ol>
-      <li>Set <b>Clicks go to</b> (in the Staged card) to <b>Preview</b>.</li>
-      <li>Click a scene, crystal, colours, picture, shader, texture, wave shape, or move a slider. It fills amber and Preview shows the result; Program doesn't change.</li>
-      <li>Stage as many things as you like. Click a staged item again to unstage it; <b>Clear</b> empties the stage.</li>
-      <li>Press <b>TAKE</b>. It counts down ("LANDS IN 3 BEATS") and everything staged comes into Program together on the next bar.</li>
-    </ol></section>
-    <section class="keys-group"><h3>Preview or Live</h3><p>The <b>Clicks go to</b> switch between the two pictures decides it: <b>Preview</b> (green, pointing left) stages every click, <b>Live</b> (red, pointing right) sends every click straight to Program (switching to it clears the stage). The bar over the panels says which is on, in the same colour. <b>Shift-click</b> sends one click straight to Program. <b>Drop</b>, <b>Blackout</b> and <b>Hanging light</b> sit under <b>Live now</b>: they always act on Program and never on Preview. The keys always act on Program. A staged slider shows a red tick at its live value.</p></section>
-    <section class="keys-group"><h3>Bigger Preview</h3><p>The arrow button on Preview (<b>Pop out</b>) opens it in its own window, to watch a staged change at a useful size. The full-screen button fills the screen with it; Esc brings the panel back.</p></section>
+    <section class="keys-group"><h3>The two pictures</h3><dl>
+      <div><dt>Program</dt><dd>What the audience sees. Red frame, on the right.</dd></div>
+      <div><dt>Preview</dt><dd>Your try-out picture. Green frame, on the left. The audience never sees it.</dd></div>
+    </dl></section>
+    <section class="keys-group"><h3>Staging a change</h3><dl>
+      <div><dt>Clicks go to</dt><dd><b>Preview</b>: every click is staged first. <b>Live</b>: every click changes Program at once.</dd></div>
+      <div><dt>Stage</dt><dd>Click a scene, crystal, palette, picture, shader or texture, or move a slider. It turns amber and Preview shows it.</dd></div>
+      <div><dt>TAKE</dt><dd>Sends everything staged to Program together, on the next bar. It counts down the beats.</dd></div>
+      <div><dt>Clear</dt><dd>Empties the stage. Clicking a staged item again unstages just that one.</dd></div>
+      <div><dt>Shift-click</dt><dd>Sends that one click straight to Program, whatever the switch says.</dd></div>
+    </dl></section>
+    <section class="keys-group"><h3>On Preview itself</h3><dl>
+      <div><dt>Drop</dt><dd>Tries a drop in Preview only. Program is not touched.</dd></div>
+      <div><dt>Pop out</dt><dd>Preview in its own window, to watch it bigger.</dd></div>
+      <div><dt>Full screen</dt><dd>Preview fills the screen. Esc brings the panel back.</dd></div>
+    </dl></section>
+  </div>
+
+  <div class="help-topic" data-topic="live" hidden>
+    <section class="keys-group"><h3>Live now</h3><dl>
+      <div><dt>Drop <kbd>J</kbd></dt><dd>The crystal breaks apart and comes back together, and the scene plays its drop.</dd></div>
+      <div><dt>Dive <kbd>D</kbd></dt><dd>An endless zoom into the picture for a few bars. Press again to end it.</dd></div>
+      <div><dt>Orbit <kbd>A</kbd></dt><dd>The camera circles the crystal and comes back. Press again to end it.</dd></div>
+      <div><dt>Blackout <kbd>B</kbd></dt><dd>Fades the picture to black. Press again to bring it back.</dd></div>
+      <div><dt>Hanging light <kbd>H</kbd></dt><dd>The crystal hangs on a thread and swings with the music, from the next bar.</dd></div>
+    </dl>
+    <p class="guide-foot">These always act on Program at once. They are never staged.</p></section>
+    <section class="keys-group"><h3>Program's screen</h3><dl>
+      <div><dt>Full screen</dt><dd>Program fills this screen. Esc brings the panel back.</dd></div>
+      <div><dt>Output window</dt><dd>Program alone in its own window, to drag onto a second screen or a projector.</dd></div>
+    </dl></section>
   </div>
 
   <div class="help-topic" data-topic="scenes" hidden>
-    <section class="keys-group"><h3>Auto picks the scene</h3><p>Auto takes turns between all the scenes, by the mood of the music (its tempo and how hard it hits): calm scenes such as <b>Organic</b>, <b>Flow</b> and <b>Cymatics</b> in calm music, <b>Mandala</b> and <b>Shards</b> in hard music, the rest in between. A scene stays 32 to 64 bars, longer in calm music, and never comes twice running. Untick a scene under <b>Auto's scenes</b> to keep it out. A drop cuts to Mandala, Grid or Shards in turn. Scenes change on a bar and crossfade over 4 bars.</p></section>
-    <section class="keys-group"><h3>Holding a scene</h3><ol>
-      <li>Click a scene, or press its key (1 to 6). It gets a lock and comes in on the next bar.</li>
-      <li>While it's held, a dashed outline shows what Auto would show, and the card says so. A drop plays in the held scene.</li>
-      <li>Click <b>Auto</b>, or press 0, to let Auto pick again.</li>
-    </ol></section>
-    <section class="keys-group"><h3>Crystal and colours</h3><p>Click a crystal shape (or press N) and the crystal melts into it; it also changes by itself when the music changes section. Pick a palette in <b>Colours</b>; with a picture on, a fixed palette recolours it (P switches back and forth), and <b>From the picture</b> uses its own four colours.</p></section>
+    <section class="keys-group"><h3>Choosing a scene</h3><dl>
+      <div><dt>Auto <kbd>0</kbd></dt><dd>QRTZ picks the scene from the mood of the music and moves on every 32 to 64 bars.</dd></div>
+      <div><dt>Hold a scene</dt><dd>Click it. It comes in on the next bar and stays until you click Auto.</dd></div>
+      <div><dt>Auto's scenes</dt><dd>Untick a scene to keep it out of Auto's turns.</dd></div>
+      <div><dt>Show</dt><dd>Off: the crystal by itself on black.</dd></div>
+      <div><dt>Mood</dt><dd>In Controls. Auto follows the music; Slow, Groove, House, Techno or Hard holds one feel.</dd></div>
+    </dl></section>
+    <section class="keys-group"><h3>The scenes</h3><dl id="guide_scenes"></dl></section>
   </div>
 
-  <div class="help-topic" data-topic="photos" hidden>
-    <section class="keys-group"><h3>The photo deck</h3><ol>
-      <li>The <b>Photos</b> strip lists every picture: the demo pictures and, in the app, the <code>images/</code> folder. LIVE marks the one on screen.</li>
-      <li>Drop pictures anywhere on the window, or click <b>+ Add</b>. In the app they're copied into <code>images/</code> for good.</li>
-      <li>A new picture fades in over 4 bars, and the deck moves on by itself every 32 bars. <b>Next</b> (I) moves on now; <b>None</b> takes the photo away, and the colours that came from it (the O key does it live, and brings it back).</li>
-      <li>In the app, <b>Remove</b> moves the picture on screen to the <code>removed/</code> folder (move it back to undo); <b>Rescan</b> looks in the folder again.</li>
-    </ol></section>
-    <section class="keys-group"><h3>Album art from Rekordbox (R, app)</h3><ol>
-      <li>Once, in a terminal: <code>python -m pip install pyrekordbox</code></li>
-      <li>In Rekordbox, make a playlist called <b>QRTZ</b> with the tracks whose covers you want (without one, QRTZ takes the most recently added tracks).</li>
-      <li>In QRTZ, pick <b>Album art</b> in the Photos card and click <b>Get covers</b>, or press R.</li>
-      <li>Up to 40 covers are copied into <code>images/album_art/</code> and play along with the photos. Rekordbox's own files are only read; running it again follows the playlist.</li>
-    </ol></section>
+  <div class="help-topic" data-topic="look" hidden>
+    <section class="keys-group"><h3>Crystal</h3><dl>
+      <div><dt>Shape <kbd>N</kbd></dt><dd>Click a shape and the crystal melts into it. N moves to the next one.</dd></div>
+      <div><dt>Auto</dt><dd>The crystal changes by itself when the music changes section. Picking a shape holds it.</dd></div>
+      <div><dt>Auto's crystals</dt><dd>Untick a shape to keep it out of Auto's turns.</dd></div>
+      <div><dt>Show</dt><dd>Off: the scene by itself, without the crystal.</dd></div>
+    </dl></section>
+    <section class="keys-group"><h3>Colours</h3><dl>
+      <div><dt>Palette <kbd>P</kbd></dt><dd>Click a palette and everything takes its four colours. P switches between it and the picture's own.</dd></div>
+      <div><dt>From the picture</dt><dd>Uses the four main colours of the photo on screen.</dd></div>
+      <div><dt>Your own</dt><dd>Set the four colours yourself, or press <b>Random</b> for four new ones.</dd></div>
+      <div><dt>Filter</dt><dd>The finish every scene goes through last. <b>Reset</b> goes back to Film, the one QRTZ starts with.</dd></div>
+    </dl></section>
   </div>
 
-  <div class="help-topic" data-topic="textures" hidden>
-    <section class="keys-group"><h3>Textures inside the crystal (app)</h3><ol>
-      <li>Pick <b>Textures</b> in the Photos card: it lists the <code>crystal_images/</code> folder.</li>
-      <li>Click one: the crystal refracts it instead of the picture, while the background stays the picture.</li>
-      <li><b>Next</b> (C) moves to the next texture; <b>Off</b> (V) turns them off and on.</li>
-    </ol></section>
-    <section class="keys-group"><h3>Free assets from Poly Haven (G, app)</h3><ol>
-      <li>On polyhaven.com, open a texture, an HDRI or a model and copy the page's link (for example <code>https://polyhaven.com/a/rock_wall_08</code>).</li>
-      <li>Click the QRTZ window and press <b>G</b>.</li>
-      <li>A texture lands in <code>crystal_images/</code> and shows under Textures; an HDRI's picture lands in <code>images/</code> and shows under Photos; a model lands in <code>models/</code> (casting it in crystal is still done by the TouchDesigner project).</li>
-      <li>The log says what was saved. The assets are CC0: free to use anywhere, gigs included.</li>
-    </ol></section>
-  </div>
-
-  <div class="help-topic" data-topic="outputs" hidden>
-    <section class="keys-group"><h3>Program on the venue's screens (app)</h3><ol>
-      <li>Plug in the projector, TVs or LED wall processor, and set Windows to <b>Extend</b> these displays (Windows key + P).</li>
-      <li>In QRTZ's <b>Picture</b> menu, tick <b>Output on Display 2</b> (or press Ctrl+Shift+2; Ctrl+Shift+1 is the first display, and so on).</li>
-      <li>That display fills with Program alone; the panel stays on the laptop. Tick more displays for more screens: they all show the same Program.</li>
-      <li>Untick a display, or <b>Close all outputs</b>, to take outputs away.</li>
-    </ol></section>
-    <section class="keys-group"><h3>During the show</h3><p><b>Esc</b> on an output turns it into a window; <b>F11</b> (or double-click) fills the screen again, and <b>Outputs back to full screen</b> does it for all. If a cable comes out, that output closes, the log says so, and Program and the other screens carry on; plug it back in and the output returns. The displays you chose are remembered: next time QRTZ starts, their outputs come back by themselves.</p></section>
-    <section class="keys-group"><h3>Good to know</h3><p>Outputs render up to 1920 pixels wide (a 4K screen gets that, scaled up). Every screen and the panel share one graphics card, so try your setup at the venue's resolution before the night. With one screen only, <b>Program full screen in this window</b> fills it; on the website, the screen button on Program opens the output as a pop-up window.</p></section>
+  <div class="help-topic" data-topic="pictures" hidden>
+    <section class="keys-group"><h3>Photos</h3><dl>
+      <div><dt>Use one</dt><dd>Click a picture. The crystal bends it and the colours can come from it.</dd></div>
+      <div><dt>Add yours</dt><dd>Drop pictures anywhere on the window, or click <b>+ Add</b>.</dd></div>
+      <div><dt>Next <kbd>I</kbd></dt><dd>The next picture now. Left alone, the pictures move on every 32 bars.</dd></div>
+      <div><dt>None <kbd>O</kbd></dt><dd>No photo: the scene and crystal in the palette's colours. Press again to bring it back.</dd></div>
+      <div><dt>Remove, Rescan</dt><dd>In the app. Remove moves the picture on screen to the removed folder; Rescan reads the folder again.</dd></div>
+      <div><dt>Video…</dt><dd>Links a video file for the Video cuts scene, which cuts it to the music. It is played from where it is, without its sound, and never copied. Click again to unlink it.</dd></div>
+    </dl></section>
+    <section class="keys-group"><h3>Shaders</h3><dl>
+      <div><dt>What they are</dt><dd>Panes of glass over the picture, shown by the Shaders scene.</dd></div>
+      <div><dt>Hold one</dt><dd>Click it. <b>Take turns</b> lets them change every 16 bars again.</dd></div>
+      <div><dt>Next <kbd>K</kbd></dt><dd>The next shader, on the next bar.</dd></div>
+    </dl></section>
+    <section class="keys-group"><h3>Album art from Rekordbox (app)</h3><dl>
+      <div><dt>Get covers <kbd>R</kbd></dt><dd>Copies the covers of a Rekordbox playlist called <b>QRTZ</b>. They play along with the photos.</dd></div>
+    </dl>
+    <details class="more"><summary>Setting it up</summary><p>Once, in a terminal: <code>python -m pip install pyrekordbox</code>. Without a QRTZ playlist, the newest tracks are used. Up to 40 covers go into <code>images/album_art/</code>. Rekordbox's own files are only read.</p></details></section>
+    <section class="keys-group"><h3>Textures inside the crystal (app)</h3><dl>
+      <div><dt>Use one</dt><dd>Click a texture: the crystal shows it instead of the picture. They live in the <code>crystal_images/</code> folder.</dd></div>
+      <div><dt>Next <kbd>C</kbd></dt><dd>The next texture.</dd></div>
+      <div><dt>Off <kbd>V</kbd></dt><dd>Textures off, and on again.</dd></div>
+      <div><dt>Poly Haven <kbd>G</kbd></dt><dd>Copy the link of a free texture on polyhaven.com, click QRTZ and press G. It is saved and listed.</dd></div>
+    </dl></section>
   </div>
 
   <div class="help-topic" data-topic="controls" hidden>
-    <section class="keys-group"><h3>Sliders</h3><p>Each multiplies from ×0 to ×2. <b>Warp</b> and <b>Ripple</b> bend the picture; <b>Intensity</b>, <b>Bass</b>, <b>Mids</b> and <b>Treble</b> scale how much the music moves everything. The notch is ×1; double-click a slider, or <b>Reset</b>, to go back.</p></section>
-    <section class="keys-group"><h3>Waves</h3><p>The picture blends with a mirrored copy of itself in moving waves. <b>Bands</b>, <b>Rings</b>, <b>Spiral</b> or <b>Blobs</b> holds that shape across pictures; <b>Auto</b> gives each new picture another.</p></section>
-    <section class="keys-group"><h3>Show buttons</h3><p><b>Drop</b> (J) explodes the crystal and lets it reform. <b>Blackout</b> (B) fades the picture to black over half a second, and back. <b>Hanging light</b> (H) hangs the crystal on a thread from the next bar: it swings with the music and throws light below it. In the Photos card, <b>Shaders</b> holds one shader in the Shaders scene; <b>Take turns</b> lets them rotate again.</p></section>
-    <section class="keys-group"><h3>Your name through the crystal</h3><p>Type a name in <b>Controls</b> and press <b>Show</b> (or Enter): it fades into the picture, bent by the crystal and taken by every scene, stays for 8 bars and fades out. It shows again each time a track starts. <b>Logo</b> uses an image instead, best a PNG with a clear background. The <b>Prism</b> scene (7) sends a white beam into the crystal and a fan of rainbow rays out of it. The <b>Cymatics</b> scene (9) shows the sound as rings and petals on a vibrating plate: finer for a higher note, taller on the kicks, changing only on a new bar.</p></section>
-    <section class="keys-group"><h3>Push and Particles</h3><p>Scenes ignore the pointer unless you turn it on. <b>Push</b> in Controls picks who moves the picture: <b>Off</b> (nobody, as it starts), <b>Hand</b> (move the pointer over Program, or touch it), <b>Sound</b> (the kicks, the mids and the drops push it for you) or <b>Both</b>. The <b>Particles</b> scene (8) rebuilds the picture from fine points that scatter under a push and flow back; the <b>Particle ball</b> crystal is a glass ball covered in points that a push lifts off, the treble makes tremble and a drop throws outward.</p></section>
-    <section class="keys-group"><h3>Installation</h3><p>For a piece with no operator. With <b>Installation</b> on, a visitor's hand always pushes the picture; after 20 seconds with nobody moving, the push drifts across the picture on its own, and the first movement gives it back to the visitor.</p></section>
-    <section class="keys-group"><h3>Night show</h3><p>For a night with no operator. With <b>Night show</b> on, the clock picks the colours, the scenes, how often pictures and the crystal change, and the Intensity: calm early, more at peak hours, slow near closing. A minute without sound brings a quiet idle look, and sound brings the night back. A click by hand stays until the show's next change. Open several tracks at once and they play in turn. In the app, <b>QRTZ &gt; Start QRTZ when the computer starts</b> opens it with the computer, and starting it with <b>npm run show</b> brings it back if it crashes.</p></section>
-    <section class="keys-group"><h3>Save clip</h3><p><b>Save clip</b> (X) in the bottom bar saves the last 30 seconds of Program with its sound as an MP4, for sharing: QRTZ keeps them all the time, so press it just after something good. The two small buttons beside it pick the shape: <b>landscape</b> 16:9 (1920 × 1080) or <b>vertical</b> 9:16 (1080 × 1920, framed on the crystal, for Instagram and TikTok). Picking the other shape starts the 30 seconds again. In the app the clip goes into the <code>clips</code> folder in the project folder (QRTZ menu, <b>Open the Clips folder</b>); on the website it downloads. Only Program is saved, never the panel.</p></section>
-    <section class="keys-group"><h3>Share look</h3><p><b>Share look</b> in the bottom bar makes a link to the look on Program: the scene, the crystal, the colours, the shader held in the Shaders scene and the sliders. Send it to a friend and it opens QRTZ looking the same; a friend's link goes into the box under it, and <b>Use it</b> brings it in the way a click would (staged for Preview, or live). A link holds names and numbers only: never your pictures, textures or music.</p></section>
+    <section class="keys-group"><h3>Sliders</h3><dl>
+      <div><dt>Warp, Ripple</dt><dd>How far the picture bends and ripples.</dd></div>
+      <div><dt>Intensity</dt><dd>How much the music moves everything.</dd></div>
+      <div><dt>Bass, Mids, Treble</dt><dd>How much each part of the music counts.</dd></div>
+      <div><dt>Reset</dt><dd>Every slider back to ×1. Double-clicking a slider resets just that one.</dd></div>
+      <div><dt>Waves</dt><dd>Blends the picture with a mirrored copy in moving waves: Auto, Bands, Rings, Spiral or Blobs.</dd></div>
+    </dl></section>
+    <section class="keys-group"><h3>Who moves the picture</h3><dl>
+      <div><dt>Push: Off</dt><dd>The normal setting. Scenes ignore the pointer.</dd></div>
+      <div><dt>Push: Hand</dt><dd>Your pointer, or a touch screen, stirs the picture, and eyes follow it.</dd></div>
+      <div><dt>Push: Sound</dt><dd>The kicks, the mids and the drops push the picture.</dd></div>
+      <div><dt>Push: Both</dt><dd>Your hand and the music together.</dd></div>
+      <div><dt>Mood</dt><dd>Auto follows the music. Slow, Groove, House, Techno or Hard holds one feel, from loose to sharp.</dd></div>
+    </dl></section>
+    <section class="keys-group"><h3>Your name</h3><dl>
+      <div><dt>Show</dt><dd>Type a name and press Show: it appears through the crystal for 8 bars, and again when a track starts.</dd></div>
+      <div><dt>Logo</dt><dd>Uses an image instead of the name. A PNG with a clear background works best.</dd></div>
+      <div><dt>Name's look</dt><dd>Makes a look from the name: its own colours, crystal and scenes. The same name always gives the same look.</dd></div>
+      <div><dt>Roll</dt><dd>Another look for the same name. The one you stop on is remembered.</dd></div>
+    </dl></section>
+    <section class="keys-group"><h3>Running by itself</h3><dl>
+      <div><dt>Installation</dt><dd>For a piece with no operator: a visitor's hand always moves the picture.</dd></div>
+      <div><dt>Night show</dt><dd>For a night with no operator: the clock picks the colours, the scenes and how hard it goes.</dd></div>
+    </dl></section>
   </div>
 
-  <div class="help-topic" data-topic="phone" hidden>
+  <div class="help-topic" data-topic="sound" hidden>
+    <section class="keys-group"><h3>Where the sound comes from</h3><dl>
+      <div><dt>Demo track</dt><dd>The built-in track, to see QRTZ move straight away.</dd></div>
+      <div><dt>Open a track</dt><dd>A music file from this computer. Open several and they play in turn.</dd></div>
+      <div><dt>Microphone</dt><dd>Listens to the room.</dd></div>
+      <div><dt>Computer sound</dt><dd>Listens to what this computer is playing: Spotify, YouTube, DJ software.</dd></div>
+    </dl>
+    <details class="more"><summary>Computer sound on the website</summary><p>It needs Chrome or Edge. Chrome asks what to share: for Spotify and other apps, click the screen under <i>Entire screen</i> and turn on <i>Also share system audio</i>; for music in another tab, pick it under <i>Chrome tab</i> and tick <i>Also share tab audio</i>. Only the sound is used; the picture is never shown or saved.</p></details></section>
+    <section class="keys-group"><h3>Tempo</h3><dl>
+      <div><dt>Ableton Link</dt><dd>In the app. Turn Link on in Rekordbox, Serato, Traktor, Engine DJ or Live: QRTZ follows the tempo and never changes it.</dd></div>
+      <div><dt>Without Link</dt><dd>QRTZ finds the beat in the sound by itself.</dd></div>
+    </dl></section>
+    <section class="keys-group"><h3>Reading the bottom bar</h3><dl>
+      <div><dt>Sound levels</dt><dd>The BPM and where it comes from, the beat light, and the bass, mids and treble meters.</dd></div>
+      <div><dt>Green flag</dt><dd>All inputs working.</dd></div>
+      <div><dt>Amber flag</dt><dd>No Link heard, or no beat found yet. QRTZ carries on with what it has.</dd></div>
+      <div><dt>Red flag</dt><dd>No sound for 3 seconds.</dd></div>
+      <div><dt>Log</dt><dd>The last three things that happened. <b>All</b> shows the whole session.</dd></div>
+    </dl></section>
+  </div>
+
+  <div class="help-topic" data-topic="share" hidden>
+    <section class="keys-group"><h3>Share look</h3><dl>
+      <div><dt>Send a look</dt><dd>Click <b>Share look</b> in the bottom bar, then <b>Copy the link</b>. It opens QRTZ with the same scene, crystal, colours and sliders.</dd></div>
+      <div><dt>Use a friend's</dt><dd>Paste their link in the box and press <b>Use it</b>.</dd></div>
+      <div><dt>Save this look</dt><dd>Keeps the look on Program in a list on this computer, with <b>Use</b>, <b>Copy</b> and <b>Remove</b>.</dd></div>
+      <div><dt>Copy them all</dt><dd>Every saved look as links, one a line. A friend who pastes them gets the whole list.</dd></div>
+    </dl>
+    <p class="guide-foot">A link holds names and numbers only. Never your pictures, textures or music.</p></section>
+    <section class="keys-group"><h3>Save clip</h3><dl>
+      <div><dt>Save clip <kbd>X</kbd></dt><dd>Saves the last 30 seconds of Program with its sound as a video. Press it just after something good.</dd></div>
+      <div><dt>Shape</dt><dd>The two small buttons beside it: landscape for YouTube, or vertical for Instagram and TikTok.</dd></div>
+      <div><dt>Where it goes</dt><dd>In the app, the clips folder (QRTZ menu, Open the Clips folder). On the website it downloads.</dd></div>
+    </dl></section>
+    <section class="keys-group"><h3>Record a video (app)</h3><dl>
+      <div><dt>Record a video</dt><dd>In the QRTZ menu. Makes a smooth video of Program from the demo track, drawn frame by frame.</dd></div>
+    </dl>
+    <details class="more"><summary>What it needs</summary><p>ffmpeg, installed once: <code>winget install Gyan.FFmpeg</code>, then restart QRTZ. Leave the panel alone while the log counts the frames.</p></details></section>
+    <section class="keys-group"><h3>Speed test</h3><dl>
+      <div><dt>Speed test</dt><dd>In the QRTZ menu. Shows each scene for a few seconds and times how fast this computer draws it, then saves a short report: the graphics chip and the frames a second for each scene. A scene under 30 is timed again with the light setting on, which is what QRTZ does by itself on a slower computer. Nothing personal is in it.</dd></div>
+      <div><dt>On the website</dt><dd>Add <code>?speedtest=1</code> to the end of the address. The report is shown to copy.</dd></div>
+    </dl></section>
+  </div>
+
+  <div class="help-topic" data-topic="screens" hidden>
+    <section class="keys-group"><h3>Program on the venue's screens (app)</h3><ol>
+      <li>Plug in the projector, TV or LED wall, and set Windows to <b>Extend</b> (Windows key + P).</li>
+      <li>In QRTZ's <b>Picture</b> menu, tick <b>Output on Display 2</b>, or press Ctrl+Shift+2.</li>
+      <li>That display fills with Program alone. The panel stays on your screen.</li>
+      <li>Tick more displays for more screens. They all show the same Program.</li>
+    </ol>
+    <details class="more"><summary>During the show</summary><p>Esc on an output turns it into a window; F11 or a double-click fills the screen again. If a cable comes out, that output closes and the others carry on; plug it back in and it returns. The displays you chose are remembered for next time. Try your setup at the venue's resolution before the night.</p></details></section>
     <section class="keys-group"><h3>Backup controls from a phone (app)</h3><ol>
       <li>Put the phone on the same Wi-Fi as the computer.</li>
-      <li>Open the address shown in the Sound levels card (like <code>http://192.168.1.20:9990/</code>) in the phone's browser.</li>
-      <li>Enter the PIN from <code>config/phone_pin.txt</code> on this computer. Five wrong PINs lock that phone out for a minute.</li>
-      <li>Tap a scene or Auto, Next photo, Hanging light, Blackout or Drop: they go live on Program at once.</li>
-      <li><b>Add photos</b> sends pictures to the deck; the newest is staged in Preview, for a TAKE.</li>
-    </ol></section>
-    <section class="keys-group"><h3>Good to know</h3><p>The TouchDesigner project serves the same page on the same port, so only one of the two can run it at a time; the other says "Phone page: off" and carries on. The first time, Windows may ask whether to let QRTZ use the network: allow <b>Private networks</b>.</p></section>
+      <li>Open the address shown in the Sound levels card in the phone's browser.</li>
+      <li>Enter the PIN from <code>config/phone_pin.txt</code> on this computer.</li>
+      <li>Tap a scene, Next photo, Hanging light, Blackout or Drop. They go live at once.</li>
+    </ol>
+    <details class="more"><summary>Good to know</summary><p>Five wrong PINs lock that phone out for a minute. The first time, Windows may ask whether QRTZ may use the network: allow Private networks.</p></details></section>
   </div>
 
-  <div class="help-topic" data-topic="inputs" hidden>
-    <section class="keys-group"><h3>Sound levels card</h3><p>The BPM and where it comes from (Ableton Link in the app, or the beat in the audio), the beat light, the bass, mids and treble meters with the auto gain, and the live crystal. The <b>Level</b> meter in the title bar is the whole mix before the auto gain.</p></section>
-    <section class="keys-group"><h3>Flags</h3><p>Green <b>All inputs working</b>; amber <b>Link off · audio beat</b> (no Link heard, the beat comes from the audio) or <b>No beat yet</b>; red <b>No sound</b> after 3 seconds of silence. The most urgent also shows as a chip in the title bar.</p></section>
-    <section class="keys-group"><h3>Log</h3><p>The bar at the bottom shows the last three messages: what each click and key did, outputs opening, a display unplugged. <b>All</b> shows the whole session, newest first.</p></section>
+  <div class="help-topic" data-topic="keys" hidden>
+    <p class="help-lead">Keys work while this window is in front; click it once first. Greyed ones aren't in the app yet.</p>
+    <div class="keys-groups" id="keys_groups"></div>
   </div>
 </dialog>
 
@@ -1180,9 +1308,11 @@
 <script src="recorder.js"></script>
 <script src="vendor/mp4-muxer.js"></script>
 <script src="clips.js"></script>
+<script src="speedtest.js"></script>
 <script>
 (function () {
   const { Demo, SETTINGS } = window.QRTZDemo;
+  const TESTB = window.QRTZDemo.TEST_BUILD;   // the test build's short list of scenes (settings.json test_build)
   const $ = (id) => document.getElementById(id);
 
   // The log bar: the last three events, newest first.
@@ -1257,9 +1387,10 @@
   // The graphics chip dropped the picture (demo.js lostContext): say so; the page starts again by itself.
   demo.onLost = (again) => log(again ? 'The graphics chip dropped the picture. Starting again in ' + SETTINGS.lite.lost_wait_sec + ' s, with this scene at the lightest setting.' : 'The graphics chip dropped the picture again and again, so QRTZ has stopped starting over. Close other programs that use the graphics chip, then start QRTZ again.');
   demo.onLight = (c) => {
-    const fps = Math.round(c.fps) + ' fps', to = c.step > 0 ? lightShare(c.step) + ' of its size' : 'its full size';
-    if (c.why === 'slow') log('light: Program ran at ' + fps + ' at ' + c.size[0] + ' × ' + c.size[1] + ', so the picture is now drawn at ' + to + ' and scaled up');
-    else if (c.why === 'try') log('light: ' + fps + ' for ' + SETTINGS.lite.fast_sec + ' s, so the picture tries ' + to + ' again');
+    const fps = Math.round(c.fps) + ' fps', to = c.step === 0 ? 'its full size and detail' : SETTINGS.lite.steps[c.step] >= 1 ? 'its full size with less fine detail' : lightShare(c.step) + ' of its size';
+    if (c.why === 'slow') log('light: Program ran at ' + fps + ' at ' + c.size[0] + ' × ' + c.size[1] + ', so the picture is now drawn at ' + to);
+    else if (c.why === 'busy') log('light: ' + fps + ' while scenes are still being built or fading, so for now the picture is drawn at ' + to);
+    else if (c.why === 'try') log('light: ' + fps + ', so there is room and the picture tries ' + to + ' again');
     else if (c.why === 'try-failed') log('light: that was too much (' + fps + '), so the picture is back at ' + to + ' for this scene');
     else if (c.why === 'no-gain') log('light: a smaller picture made it no faster (' + fps + '), so it is back at ' + to + '. The screen\'s own rate or the processor is the limit here, not the picture\'s size.');
   };
@@ -1315,9 +1446,11 @@
   // A bigger size is also tried when Program has run at lite.fast_fps or more for slow_sec at the size it has
   // (that is how it gets from the view's size to render_height after the start). Never with the light
   // setting on. A try that ends under half of slow_fps was hopeless: no more tries until QRTZ starts again.
-  let slowFor = 0, failedTries = 0, tryingFor = 0, lastShape = null, lastFrames = 0, roomFor = 0;
+  // (Dec 31, 2026) A try also ends, for good, once it has cost more than try_keep allows of the frame rate the show had before it, after
+  // try_sec: on a slow chip Organic went from 60 to 19 frames a second for ten seconds, for a clip nobody had asked for.
+  let slowFor = 0, failedTries = 0, tryingFor = 0, lastShape = null, lastFrames = 0, roomFor = 0, fpsBefore = 0, lightFor = 0;
   const tryBigger = (why) => {
-    renderStep--;
+    renderStep--; fpsBefore = demo.fps;
     demo.clipFloor = clipFloor();
     slowFor = 0; tryingFor = 2 * CL.slow_sec;
     log('clips: ' + why + ', so Program tries ' + renderSteps[renderStep] + ' tall for clips');
@@ -1328,7 +1461,17 @@
     lastFrames = clips.frames;
     const shape = demo.motion.shapeName;
     const seen = document.visibilityState === 'visible';
-    const canTry = renderStep > 0 && failedTries < CL.slow_tries && !demo.recording && demo.lightStep === 0 && seen;
+    // A computer that can't keep up gets a lighter clip memory first, before the light setting takes anything from the picture.
+    // Not judged while shaders are being built or scenes fade (lite.busy), nor by a try at a bigger picture. It stays until QRTZ starts again.
+    if (!clips.light && CL.light_size < 1) {
+      lightFor = seen && !demo.recording && !demo.lite.busy && !demo.clipRaised && demo.fps >= 2 && demo.fps < CL.light_under_fps ? lightFor + 1 : 0;
+      if (lightFor >= CL.light_after_sec) {
+        clips.light = true; renderStep = renderSteps.length - 1; tryingFor = 0; demo.clipFloor = clipFloor();
+        const [w, h] = clips.clipSize;
+        log('clips: Program ran at ' + Math.round(demo.fps) + ' fps, so the clip memory is lighter from now on: ' + w + ' × ' + h + ', ' + CL.light_fps + ' frames a second');
+      }
+    }
+    const canTry = !clips.light && renderStep > 0 && failedTries < CL.slow_tries && !demo.recording && demo.lightStep === 0 && seen;
     roomFor = canTry && tryingFor === 0 && demo.fps >= SETTINGS.lite.fast_fps ? roomFor + 1 : 0;
     if (lastShape !== null && shape !== lastShape && canTry && tryingFor === 0 && failedTries > 0) tryBigger('the crystal changed shape');
     else if (roomFor >= CL.slow_sec && failedTries === 0) { roomFor = 0; tryBigger('there is room (' + Math.round(demo.fps) + ' fps)'); }
@@ -1341,11 +1484,11 @@
     // draws about once a second), which says nothing about the graphics chip.
     if (!demo.clipRaised || demo.recording || renderStep >= renderSteps.length - 1 || document.visibilityState !== 'visible'
         || demo.fps < 2) { slowFor = 0; return; }
-    const slow = demo.fps < CL.slow_fps || clipFps < CL.clip_min_fps;
+    const costly = tryingFor > 0 && demo.fps < fpsBefore * CL.try_keep, slow = demo.fps < CL.slow_fps || clipFps < CL.clip_min_fps || costly;
     slowFor = slow ? slowFor + 1 : 0;
-    if (slowFor < CL.slow_sec) return;
+    if (slowFor < (costly || demo.fps < CL.slow_fps / 2 ? CL.try_sec : CL.slow_sec)) return;
     slowFor = 0;
-    if (tryingFor > 0) { failedTries = demo.fps < CL.slow_fps / 2 ? CL.slow_tries : failedTries + 1; tryingFor = 0; }
+    if (tryingFor > 0) { failedTries = costly || demo.fps < CL.slow_fps / 2 ? CL.slow_tries : failedTries + 1; tryingFor = 0; }
     const was = [demo.canvas.width, demo.canvas.height];
     renderStep++;
     demo.clipFloor = clipFloor();
@@ -1413,18 +1556,59 @@
     log('name: ' + (demo.nameLogo ? 'the logo' : '"' + demo.nameText + '"') + ' through the crystal for ' + SETTINGS.name.show_bars + ' bars' + (why || ''));
     return true;
   }
-  $('name_show').onclick = () => { if (demo.nameShowing) { demo.hideName(); log('name: fading out'); } else showName(); };
+  // Show (fixed Dec 30, 2026): a click hides what is up only when that is what the box and the Logo button say; with another
+  // name typed since, it shows that one. Before, the first click after typing a new name hid the old one.
+  $('name_show').onclick = () => {
+    const up = demo.nameShowing && (demo.nameLogo || $('name_text').value.trim() === demo.nameText);
+    if (up) { demo.hideName(); log('name: fading out'); } else showName();
+  };
   $('name_text').onkeydown = (e) => { if (e.key === 'Enter') { e.preventDefault(); showName(); } };
-  $('name_text').oninput = () => { if (demo.nameLogo) { demo.setLogo(null); $('name_logo').classList.remove('on'); log('name: the text again, not the logo'); } };
+  // Typing while the logo is on turns the logo off. If it was up, the show ends there (nothing is left to draw until Show
+  // or Enter shows the typed name; before, Show stayed lit over an empty picture and its next click said "fading out").
+  $('name_text').oninput = () => {
+    if (!demo.nameLogo) return;
+    demo.setLogo(null); keepLogo(null); $('name_logo').classList.remove('on');
+    if (demo.nameShowing) demo.endName();
+    log('name: the text again, not the logo (Show or Enter shows it)');
+  };
+  // The logo is remembered on this computer (Dec 30, 2026): kept as a small PNG, so it is there again after a restart.
+  function keepLogo(image) {
+    try {
+      if (!image) { localStorage.removeItem('qrtz.logo'); return; }
+      const w = image.naturalWidth, h = image.naturalHeight, fit = Math.min(1, (SETTINGS.name.logo_keep_px || 1024) / Math.max(w, h, 1));
+      const c = document.createElement('canvas'); c.width = Math.max(Math.round(w * fit), 1); c.height = Math.max(Math.round(h * fit), 1);
+      c.getContext('2d').drawImage(image, 0, 0, c.width, c.height);
+      localStorage.setItem('qrtz.logo', c.toDataURL('image/png'));
+    } catch (e) { /* too large to keep, or a private window: the logo still works until the app closes */ }
+  }
+  { let kept = ''; try { kept = localStorage.getItem('qrtz.logo') || ''; } catch (e) { /* private window */ }
+    if (kept) fetch(kept).then((r) => r.blob()).then((blob) => { const image = new Image();
+      image.onload = () => { if (!demo.nameLogo) { demo.setLogo(image); $('name_logo').classList.add('on'); } }; image.src = URL.createObjectURL(blob); }).catch(() => {}); }
+  // The Video cuts scene's file (Dec 30, 2026): linked to both pictures (Program and Preview), played from where it is.
+  function linkVideo(file) {
+    for (const engine of [demo, preview]) if (engine) engine.linkVideo(file);
+    $('video_link').classList.toggle('on', !!file); $('video_link').setAttribute('aria-pressed', file ? 'true' : 'false');
+    $('video_link').title = file ? file.name + ' is linked to the Video cuts scene. Click to unlink it' : 'Link a video file for the Video cuts scene: played from where it is, without its sound, never copied';
+    log(file ? 'video: ' + file.name + ' is linked; pick the Video cuts scene' : 'video: unlinked; the Video cuts scene uses the photo');
+  }
+  $('video_link').onclick = () => { if (demo.videoCuts.linked()) linkVideo(null); else $('video_file').click(); };
+  $('video_file').onchange = (e) => { const file = e.target.files[0]; e.target.value = ''; if (file) linkVideo(file); };
   $('name_logo').onclick = () => {
-    if (demo.nameLogo) { demo.setLogo(null); $('name_logo').classList.remove('on'); log('name: the logo is off'); return; }
+    if (demo.nameLogo) {
+      // The logo off: if it was up, the typed name takes its place; with no name typed the show ends (nothing is left to draw).
+      const text = $('name_text').value.trim(), up = demo.nameShowing;
+      demo.setLogo(null); keepLogo(null); $('name_logo').classList.remove('on');
+      if (up && text) demo.setName(text); else if (up) demo.endName();
+      log('name: the logo is off' + (up && text ? ', "' + text + '" in its place' : ''));
+      return;
+    }
     $('name_logo_file').click();
   };
   $('name_logo_file').onchange = (e) => {
     const file = e.target.files[0]; e.target.value = '';
     if (!file) return;
     const image = new Image();
-    image.onload = () => { demo.setLogo(image); $('name_logo').classList.add('on'); showName(' (logo: ' + file.name + ')'); };
+    image.onload = () => { demo.setLogo(image); $('name_logo').classList.add('on'); keepLogo(image); showName(' (logo: ' + file.name + ')'); };
     image.onerror = () => log('name: could not open that image');
     image.src = URL.createObjectURL(file);
   };
@@ -1518,19 +1702,21 @@
   const names = { brilliant: 'Diamond', layers: 'Layered stone', disco: 'Disco ball', model: 'Marble bust', cluster: 'Quartz cluster', skull: 'Crystal skull', eyeball: 'Eyeball', ball: 'Particle ball' };
   // The deck scene shows as "Shaders": its shader looks take turns (every scene follows the music).
   // The project's six scenes in its order (keys 1 to 6), then the page's own plain Crystal.
-  const sceneNames = { organic: 'Organic', flow: 'Flow', grid: 'Grid', shards: 'Shards', mandala: 'Mandala', deck: 'Shaders', crystal: 'Crystal only', particles: 'Particles', prism: 'Prism', cymatics: 'Cymatics', topography: 'Contour lines', drip: 'Paint drip', liquid: 'Liquid glass', terrain: 'Mountains', vortex: 'Particle vortex', city: 'Skyline', door: 'Door to Narnia', pipes: 'Fibre optics', ink: 'Ink', doodle: 'Doodle eye', shadows: 'Shadow dancers', funhouse: 'Funhouse', garden: 'Garden', supernova: 'Supernova' };
+  const sceneNames = { organic: 'Organic', flow: 'Flow', grid: 'Grid', shards: 'Shards', mandala: 'Mandala', deck: 'Shaders', crystal: 'Crystal only', particles: 'Particles', prism: 'Prism', cymatics: 'Cymatics', topography: 'Contour lines', drip: 'Paint drip', liquid: 'Liquid glass', terrain: 'Mountains', vortex: 'Particle vortex', city: 'Skyline', door: 'Door to Narnia', pipes: 'Fibre optics', ink: 'Ink', doodle: 'Doodle eye', shadows: 'Shadow dancers', funhouse: 'Funhouse', garden: 'Garden', supernova: 'Supernova', video: 'Video cuts', oil: 'Oil painting' };
+  for (const hiddenScene of TESTB.hidden) delete sceneNames[hiddenScene];   // the test build: scenes not on its list get no button, row or name
   // Brief, one line each (Dec 27, the owner: the scene tool tips "are way too long. it just needs brief description").
   const sceneTips = {
     organic: 'Slow, flowing paint', flow: 'Ribbons of colour', grid: 'The crystal in tiles and mirrors', shards: 'Floating pieces of broken mirror',
     mandala: 'A turning mandala of marbled paint', deck: 'Glass effects that take turns', crystal: 'Just the crystal over the picture',
     cymatics: 'Sound patterns on a vibrating plate', prism: 'A white beam split into rainbow rays', topography: 'A landscape drawn in fine lines',
-    drip: 'Glossy paint running down marble', liquid: 'Drops and streams of clear glass', terrain: 'Mountains built by the music',
-    vortex: 'Particles circling the crystal', city: 'A skyline of sound levels', particles: 'The picture made of points',
+    drip: 'Glossy paint running down marble', liquid: 'Drops and streams of clear glass', terrain: 'A flight over mountains the music builds',
+    vortex: 'Particles circling the crystal', city: 'A night street of dancers, traffic and towers of sound', particles: 'The picture made of points',
     door: 'A ride through doors into new worlds', ink: 'Ink and oil moving as liquid', doodle: 'Ink doodles that keep changing shape',
-    shadows: 'Dancing shadows behind frosted glass', pipes: 'Light pulses racing along glass strands',
-    funhouse: 'A walk through a hall of bending mirrors',
+    shadows: 'Dancing shadows behind frosted glass', pipes: 'Follow one cable to a tree of glass strands',
+    funhouse: 'Lost in a maze of bending mirrors',
     supernova: 'The drop scene: shards fall in, then blast past',
-    garden: 'Plants of light that grow, flower and seed on the beat',
+    video: 'Your video in jump cuts and video-art takes (link it under Photos)', oil: 'The picture and the crystal painted in thick oils, stroke by stroke',
+    garden: 'Five kinds of plant that grow, flower and die on the beat',
   };
 
   const paletteNames = { dusk: 'Dusk', ember: 'Ember', tide: 'Tide', aura: 'Aura', custom: 'Custom', look: 'Yours', picture: 'From the picture' };
@@ -1548,20 +1734,44 @@
     const key = SETTINGS.keys.scenes[scene] || (SETTINGS[scene] && SETTINGS[scene].key) || null;
     if (key) { const k = document.createElement('kbd'); k.textContent = key; b.append(' ', k); }
     if (sceneTips[scene]) b.title = sceneTips[scene];
+    if (TESTB.experimental(scene)) {   // the test build marks a scene that is a first sample (settings.json test_build.experimental)
+      const tag = document.createElement('small'); tag.className = 'sample-tag'; tag.textContent = 'Experimental';
+      b.classList.add('sampled'); b.append(' ', tag); b.title = (b.title ? b.title + '. ' : '') + 'Experimental: a first sample, still being worked on';
+    }
     b.onclick = (e) => act('scene', scene, e);
     scenes.appendChild(b);
   }
+  // The open list is a panel over the card (see .rotation[open] in the CSS): as wide as its card, standing on its heading
+  // or hanging under it, whichever side has more room. A click outside it closes it, and so does Escape.
+  function placeRotation(det) {
+    if (!det.open) return;
+    const list = det.querySelector('.rotation-list'), head = det.querySelector('summary').getBoundingClientRect();
+    const card = (det.closest('.card') || det.parentElement).getBoundingClientRect(), above = head.top - 8, below = innerHeight - head.bottom - 8;
+    const width = Math.min(Math.max(card.width, 420), innerWidth - 16), left = Math.min(Math.max(card.left, 8), innerWidth - width - 8);
+    list.style.left = left + 'px'; list.style.width = width + 'px';
+    if (above >= below) { list.style.top = 'auto'; list.style.bottom = (innerHeight - head.top + 4) + 'px'; list.style.maxHeight = Math.max(above - 4, 80) + 'px'; }
+    else { list.style.bottom = 'auto'; list.style.top = (head.bottom + 4) + 'px'; list.style.maxHeight = Math.max(below - 4, 80) + 'px'; }
+  }
+  for (const det of document.querySelectorAll('details.rotation')) det.addEventListener('toggle', () => {
+    if (det.open) for (const other of document.querySelectorAll('details.rotation[open]')) if (other !== det) other.open = false;
+    placeRotation(det);
+  });
+  addEventListener('resize', () => document.querySelectorAll('details.rotation[open]').forEach(placeRotation));
+  addEventListener('pointerdown', (e) => { for (const det of document.querySelectorAll('details.rotation[open]')) if (!det.contains(e.target)) det.open = false; }, true);
+  addEventListener('keydown', (e) => { if (e.key === 'Escape') for (const det of document.querySelectorAll('details.rotation[open]')) det.open = false; });
   // Auto's scenes (D44): a tick box per scene; an unticked scene is kept out of Auto's rotation.
   // The choice is remembered on this computer.
   const rotation = SETTINGS.scene_change.rotation;
-  try { const kept = JSON.parse(localStorage.getItem('qrtz.rotation_out') || 'null'); if (Array.isArray(kept)) rotation.out = kept.filter((n) => n in sceneNames); } catch (e) { /* no storage: every scene is in */ }
+  // The test build keeps its own ticks, so the ticks for the whole list are still there when the other scenes are shown again.
+  const ROT_OUT = 'qrtz.rotation_out' + (TESTB.on ? '.test' : ''), ROT_KNOWN = 'qrtz.rotation_known' + (TESTB.on ? '.test' : '');
+  try { const kept = JSON.parse(localStorage.getItem(ROT_OUT) || 'null'); if (Array.isArray(kept)) rotation.out = kept.filter((n) => n in sceneNames); } catch (e) { /* no storage: every scene is in */ }
   // New scenes (rotation.start_out) start unticked until someone has ticked them on this computer:
   // qrtz.rotation_known lists the scenes whose tick box this computer has already been shown.
   try {
-    const known = JSON.parse(localStorage.getItem('qrtz.rotation_known') || '[]');
+    const known = JSON.parse(localStorage.getItem(ROT_KNOWN) || '[]');
     for (const n of rotation.start_out || []) if (!known.includes(n) && !rotation.out.includes(n)) rotation.out.push(n);
-    localStorage.setItem('qrtz.rotation_known', JSON.stringify(Object.keys(rotation.homes)));
-    localStorage.setItem('qrtz.rotation_out', JSON.stringify(rotation.out));
+    localStorage.setItem(ROT_KNOWN, JSON.stringify(Object.keys(rotation.homes)));
+    localStorage.setItem(ROT_OUT, JSON.stringify(rotation.out));
   } catch (e) { for (const n of rotation.start_out || []) if (!rotation.out.includes(n)) rotation.out.push(n); }
   function showRotation() {
     const inPlay = Object.keys(rotation.homes).filter((n) => !rotation.out.includes(n)).length;
@@ -1573,7 +1783,7 @@
     box.onchange = () => {
       rotation.out = rotation.out.filter((n) => n !== scene);
       if (!box.checked) rotation.out.push(scene);
-      try { localStorage.setItem('qrtz.rotation_out', JSON.stringify(rotation.out)); } catch (e) { /* not remembered */ }
+      try { localStorage.setItem(ROT_OUT, JSON.stringify(rotation.out)); } catch (e) { /* not remembered */ }
       showRotation();
       log('auto: ' + sceneNames[scene] + (box.checked ? ' is back in the rotation' : ' is out of the rotation'));
     };
@@ -1616,7 +1826,7 @@
     $('shape_rotation_count').textContent = '(' + all.filter((n) => !shapeAuto.out.includes(n)).length + ' of ' + all.length + ')';
     const only = shapeAuto.only_with || {};
     $('shape_rotation_note').textContent = 'Auto takes turns between the ticked crystals. ' + Object.keys(only).filter((n) => all.includes(n))
-      .map((n) => shapeLabel(n) + ' only comes up in ' + only[n].map((sc) => sceneNames[sc] || sc).join(', ') + '.').join(' ');
+      .map((n) => shapeLabel(n) + ' only comes up in ' + only[n].filter((sc) => sc in sceneNames).map((sc) => sceneNames[sc]).join(', ') + '.').join(' ');
   }
   for (const shape of SETTINGS.crystal.shapes) {
     const label = document.createElement('label'), box = document.createElement('input');
@@ -1639,10 +1849,12 @@
     const sliders = [['glow', 'Glow', 1], ['halo', 'Halo', 1], ['soft', 'Soft edges', 1], ['highlights', 'Highlights', 1], ['tone', 'Tone', 2], ['warm', 'Warmth', 1, -1],
                      ['rich', 'Colour', 1.6], ['contrast', 'Contrast', 1], ['grain', 'Grain', 0.12], ['fringe', 'Fringe', 0.02], ['edge', 'Dark corners', 0.6]];
     const inputs = {};
-    const keep = () => { try { localStorage.setItem('qrtz.look', JSON.stringify(Object.fromEntries(sliders.map(([k]) => [k, fin[k]])))); } catch (e) { /* not remembered */ } };
+    // (Dec 31, 2026) The four values of the stylised filters (Poster, Print, Tape, Duo) have no slider: a look sets them.
+    const styles = ['poster', 'dots', 'lines', 'duo'], kept = sliders.map(([k]) => k).concat(styles);
+    const keep = () => { try { localStorage.setItem('qrtz.look', JSON.stringify(Object.fromEntries(kept.map((k) => [k, fin[k] || 0])))); } catch (e) { /* not remembered */ } };
     const show = () => {
       for (const [k] of sliders) inputs[k].value = fin[k] || 0;
-      for (const b of $('looks').children) b.setAttribute('aria-pressed', String(sliders.every(([k]) => !(k in looks[b.dataset.look]) || Math.abs(looks[b.dataset.look][k] - (fin[k] || 0)) < 1e-6)));
+      for (const b of $('looks').children) b.setAttribute('aria-pressed', String(kept.every((k) => !(k in looks[b.dataset.look]) || Math.abs(looks[b.dataset.look][k] - (fin[k] || 0)) < 1e-6)));
     };
     const use = (name) => { Object.assign(fin, looks[name]); keep(); show(); log('look: ' + name); };
     for (const name of Object.keys(looks)) {
@@ -1651,7 +1863,9 @@
       b.title = { raw: 'No filter: the scenes exactly as they are drawn', film: 'Film: gentle contrast, a little glow and grain. The one QRTZ starts with',
         clean: 'Clean: crisp and sharp, no grain or soft corners', dream: 'Dream: heavy bloom and haze, soft all over',
         noir: 'Noir: black and white, hard contrast, heavy grain', neon: 'Neon: strong colour, glow, and colour fringes at the edges',
-        amber: 'Amber: the whole picture leans warm', ice: 'Ice: cool, with bright washed highlights' }[name] || 'The ' + name + ' filter';
+        amber: 'Amber: the whole picture leans warm', ice: 'Ice: cool, with bright washed highlights',
+        poster: 'Poster: flat steps of colour, like a screen print', print: 'Print: the picture in dots, big where it is bright',
+        tape: 'Tape: an old screen, with dark rows, colour fringes and grain', duo: 'Duo: two colours of the palette, darks one, brights the other' }[name] || 'The ' + name + ' filter';
       b.onclick = () => use(name);
       $('looks').appendChild(b);
     }
@@ -1667,7 +1881,7 @@
       row.append(label, input);
       $('look_sliders').appendChild(row);
     }
-    try { const kept = JSON.parse(localStorage.getItem('qrtz.look') || 'null'); if (kept) for (const [k] of sliders) if (typeof kept[k] === 'number') fin[k] = kept[k]; } catch (e) { /* the settings' look */ }
+    try { const kept = JSON.parse(localStorage.getItem('qrtz.look') || 'null'); if (kept) for (const k of sliders.map(([n]) => n).concat(styles)) if (typeof kept[k] === 'number') fin[k] = kept[k]; } catch (e) { /* the settings' look */ }
     $('look_reset').onclick = () => use(looks.film ? 'film' : Object.keys(looks)[0]);
     show();
   }
@@ -1746,7 +1960,15 @@
   // The colours become the "Yours" palette. Like any click, the colours, crystal and sliders are
   // staged when clicks go to Preview. Auto's own ticks are kept aside and come back when the look
   // is made with the name box empty.
-  const looks = (() => { try { return JSON.parse(localStorage.getItem('qrtz.looks') || '{}') || {}; } catch (e) { return {}; } })();
+  // The rolls have their own key (Dec 30, 2026). Until then they shared `qrtz.looks` with the saved looks list, and each
+  // wiped the other: saving a look lost the rolls, a roll lost the saved looks. Rolls still found there move here.
+  const looks = (() => { try {
+    const own = JSON.parse(localStorage.getItem('qrtz.name_looks') || 'null');
+    if (own && typeof own === 'object' && !Array.isArray(own)) return own;
+    const old = JSON.parse(localStorage.getItem('qrtz.looks') || 'null');
+    if (old && typeof old === 'object' && !Array.isArray(old)) { localStorage.setItem('qrtz.name_looks', JSON.stringify(old)); localStorage.removeItem('qrtz.looks'); return old; }
+    return {};
+  } catch (e) { return {}; } })();
   const lookButton = palettes.querySelector('[data-palette=look]');
   const lookFor = (text) => QRTZDemo.lookFromName(text, (looks[QRTZDemo.lookKey(text)] || {}).roll || 0, SETTINGS.look);
   function setLookColours(look) {
@@ -1757,7 +1979,7 @@
   function setRotation(out) {
     rotation.out = out.filter((n) => n in rotation.homes);
     for (const box of document.querySelectorAll('#rotation_list input')) box.checked = !rotation.out.includes(box.dataset.rot);
-    try { localStorage.setItem('qrtz.rotation_out', JSON.stringify(rotation.out)); } catch (e) { /* not remembered */ }
+    try { localStorage.setItem(ROT_OUT, JSON.stringify(rotation.out)); } catch (e) { /* not remembered */ }
     showRotation();
   }
   function showLookState(text) {
@@ -1775,7 +1997,7 @@
       return null;
     }
     looks[key] = { roll: roll ? ((looks[key] || {}).roll || 0) + 1 : (looks[key] || {}).roll || 0 };
-    try { localStorage.setItem('qrtz.looks', JSON.stringify(looks)); localStorage.setItem('qrtz.name', text);
+    try { localStorage.setItem('qrtz.name_looks', JSON.stringify(looks)); localStorage.setItem('qrtz.name', text);
           if (localStorage.getItem('qrtz.look_rotation_before') === null) localStorage.setItem('qrtz.look_rotation_before', JSON.stringify(rotation.out)); } catch (err) { /* private window */ }
     const look = lookFor(text), staging = stagingClicks(e), shift = { shiftKey: !!(e && e.shiftKey), quiet: true };
     setLookColours(look);
@@ -2291,8 +2513,8 @@
   // ---- Controls: the six sliders and the Waves switch ----
   const controlNames = { warp: 'Warp', ripple: 'Ripple', intensity: 'Intensity', bass: 'Bass', mids: 'Mids', treble: 'Treble' };
   const controlTips = {
-    warp: 'How far the picture bends', ripple: 'How far the bass ripples the picture',
-    intensity: 'How strongly the music moves everything', bass: 'How much the bass counts', mids: 'How much the mids count', treble: 'How much the treble counts',
+    warp: 'Warp: how far the whole picture bends and sways, in every scene. Left holds it still', ripple: 'Ripple: how far the bass swells the picture out from the crystal, in every scene',
+    intensity: 'Intensity: how strongly the music moves everything. Left is still, right is past the usual reach', bass: 'Bass: how hard the bass kicks', mids: 'Mids: how far the mids move things', treble: 'Treble: how far the treble moves things',
   };
   const sliders = {};
   for (const name of SETTINGS.operator.controls) {
@@ -2374,13 +2596,17 @@
       if (kind === 'picture') loadStagedImage();
       if (kind === 'skin') { stagedSkinImage = null; if (pending.skin && pending.skin !== 'none') pending.skin.src().then(loadImage).then((i) => { if (pending.skin === value) stagedSkinImage = i; }).catch(() => {}); }
     }
-    takeAt = null;
+    // A TAKE that is counting down stays on: what was staged since lands with it (until Dec 30, 2026 it was cancelled without a
+    // word). With nothing left staged there is nothing to take.
+    if (takeAt !== null && !anyStaged()) { takeAt = null; log('take: off, nothing is staged any more'); }
   }
   // Straight to Program: everything as the click asks, now (the project's "now" rows).
   function applyNow(kind, value, e, fadeBars = null) {
     const quiet = e && e.quiet;
     if (kind === 'scene') {
-      if (demo.goToScene(value, fadeBars === null, fadeBars)) log('scene: ' + sceneNames[value] + ', held');
+      // A TAKE has already waited for its bar, so the scene comes in at once here too (until Dec 30, 2026 it waited one bar more
+      // than the colours and the crystal that landed with it).
+      if (demo.goToScene(value, true, fadeBars)) log('scene: ' + sceneNames[value] + ', held');
     } else if (kind === 'shape') {
       demo.motion.goToNow(SETTINGS.crystal, value);
       if (!demo.motion.held && !quiet) log('crystal: ' + shapeLabel(value) + ' held (Auto under Crystal lets it change again)');
@@ -2394,7 +2620,7 @@
       log('waves: ' + (value === 'auto' ? 'a new shape for each picture' : waveNames[value].toLowerCase() + ', held'));
     } else if (kind === 'shader') {
       demo.deck.pin(value === 'auto' ? null : shaderIndex(value));
-      if (value !== 'auto') demo.goToScene('deck', fadeBars === null, fadeBars);
+      if (value !== 'auto') demo.goToScene('deck', true, fadeBars);
       log('shaders: ' + (value === 'auto' ? 'taking turns again' : (value === 'none' ? 'none' : shaderNames[value]) + ', held in the Shaders scene'));
     } else if (kind === 'skin') {
       showSkin(value);
@@ -2427,7 +2653,10 @@
   // Opening one is reading data: every name is checked against the names this page knows, every number is clamped, and
   // anything else is dropped. Nothing in it is ever run.
   const lookCode = () => {
-    const q = new URLSearchParams({ look: '1', s: demo.scene, x: demo.motion.shapeName });
+    // The scene and crystal that were picked, also while they are still coming in (until Dec 30, 2026 a look shared in the first
+    // second after a pick named the old scene).
+    const b = demo.brain, picked = b && b.held !== null && b.held !== undefined && b.names[b.held] ? b.names[b.held] : demo.scene;
+    const q = new URLSearchParams({ look: '1', s: picked, x: demo.motion.jumpTo || demo.motion.shapeName });
     if (Object.hasOwn(paletteNames, demo.paletteName) && demo.paletteName !== 'picture' && demo.paletteName !== 'look') q.set('p', demo.paletteName);
     if (demo.paletteName === 'custom') q.set('c', SETTINGS.palettes.custom.map((h) => h.slice(1)).join('-'));
     if (demo.scene === 'deck' && demo.deck.pinned !== null && demo.deck.pinned !== undefined) q.set('f', demo.deck.pinned < 0 ? 'none' : demo.deck.names[demo.deck.pinned]);
@@ -2453,10 +2682,12 @@
       const cut = part.lastIndexOf('-'), name = part.slice(0, Math.max(cut, 0)), value = cut < 0 ? '' : part.slice(cut + 1);
       if (Object.hasOwn(sliders, name) && value !== '' && isFinite(+value)) steps.push(['control', { name, value: Math.min(Math.max(+value, 0), SETTINGS.operator.control_max) }]);
     }
+    // A slider the link does not name was at x1 in that look, so it goes back to x1 (until Dec 30, 2026 it stayed where it was).
+    for (const name of Object.keys(sliders)) if (!steps.some(([kind, v]) => kind === 'control' && v.name === name)) steps.push(['control', { name, value: 1, plain: true }]);
     return steps;
   };
   const lookWords = (steps) => steps.filter(([kind]) => kind !== 'own' && kind !== 'control').map(([kind, value]) => kind === 'shader' ? (shaderNames[value] || 'no shader') : words[kind](value))
-    .concat(steps.some(([kind]) => kind === 'control') ? ['sliders'] : []).join(' · ') || 'the Custom colours';
+    .concat(steps.some(([kind, v]) => kind === 'control' && !v.plain) ? ['sliders'] : []).join(' · ') || 'the Custom colours';
   // Brings a look in: straight to Program (a link that was opened, or clicks on Program), or staged for Preview as clicks are.
   const useLook = (steps, now) => {
     if (!now) clearStage(true);
@@ -2731,7 +2962,8 @@
   }
   // Every key, in the README's groups: [group, key, what it does, the action]. A null action
   // means the feature isn't in the app yet: the key says so in the log, and the Keys panel greys it.
-  const scene = (name) => () => holdScene(name, ' (key)');
+  const HIDDEN_SCENE = {};   // a scene the test build hides: its key is left out
+  const scene = (name) => (name in sceneNames ? () => holdScene(name, ' (key)') : HIDDEN_SCENE);
   const KEYS = [
     ['Scenes', K.scenes.organic, 'Hold Organic', scene('organic')],
     ['Scenes', K.scenes.flow, 'Hold Flow', scene('flow')],
@@ -2766,11 +2998,11 @@
     ['Photos', K.get_art, 'Album art from Rekordbox: the covers of the playlist in settings' + (window.qrtzFetch ? '' : ' (in the app)'), getCovers],
     ['Photos', K.get_asset, 'Get the Poly Haven asset whose link is on the clipboard' + (window.qrtzFetch ? '' : ' (in the app)'), getAsset],
     ['Windows', K.fullscreen, 'The whole window full screen, and back', toggleFullWindow],
-    ['Windows', '?', 'Help (this sheet)', () => openKeys()],
-    ['Windows', 'Esc', 'Close Help or the log, or leave full screen', undefined],   // the browser's own; listed only
+    ['Windows', '?', 'The guide (this sheet)', () => openKeys()],
+    ['Windows', 'Esc', 'Close the guide or the log, or leave full screen', undefined],   // the browser's own; listed only
     ['Windows', K.window, 'Operator window open and closed', null],
     ['Windows', K.window_fit, 'Window back in the middle of the screen', null],
-  ];
+  ].filter((row) => row[3] !== HIDDEN_SCENE);
   const actions = {};
   for (const [, key, what, run] of KEYS) {
     if (run === undefined) continue;
@@ -2785,7 +3017,29 @@
     for (const s of document.querySelectorAll('.help-topic')) s.hidden = s.dataset.topic !== topic;
     localStorage.setItem('qrtz-help', topic);
   }
-  for (const card of document.querySelectorAll('[data-help]')) card.onclick = () => showHelp(card.dataset.help);
+  for (const card of document.querySelectorAll('[data-help]')) card.onclick = () => { $('guide_find').value = ''; findInGuide(''); showHelp(card.dataset.help); };
+  // The guide's list of scenes, from the names and descriptions the scene buttons use, so it can't fall behind them.
+  for (const scene in sceneNames) { const row = document.createElement('div'), dt = document.createElement('dt'), dd = document.createElement('dd'); dt.textContent = sceneNames[scene]; dd.textContent = sceneTips[scene] || ''; row.append(dt, dd); $('guide_scenes').append(row); }
+  // Find a feature: every subject shows at once, with only the rows that hold the words typed; an empty box goes back to the subject chosen.
+  function findInGuide(text) {
+    const words = text.toLowerCase().split(/\s+/).filter(Boolean), finding = words.length > 0; let any = false;
+    keysPanel.classList.toggle('finding', finding);
+    for (const topic of document.querySelectorAll('.help-topic')) {
+      let inTopic = false;
+      for (const group of topic.querySelectorAll('.keys-group')) {
+        const rows = group.querySelectorAll('dl > div, li'), title = (group.querySelector('h3') || group).textContent.toLowerCase(); let inGroup = false;
+        for (const row of rows) { const hit = !finding || words.every((w) => (row.textContent.toLowerCase() + ' ' + title).includes(w)); row.hidden = !hit; row.style.display = hit ? '' : 'none'; inGroup = inGroup || hit; }
+        group.hidden = finding && !inGroup; inTopic = inTopic || inGroup;
+      }
+      for (const lead of topic.querySelectorAll(':scope > .help-lead')) lead.hidden = finding;
+      if (finding) topic.hidden = !inTopic; any = any || inTopic;
+    }
+    $('guide_none').hidden = !finding || any;
+    if (finding) for (const c of document.querySelectorAll('[data-help]')) c.setAttribute('aria-selected', 'false');
+    else showHelp(document.querySelector('[data-help="' + localStorage.getItem('qrtz-help') + '"]') ? localStorage.getItem('qrtz-help') : 'start');
+  }
+  $('guide_find').oninput = (e) => findInGuide(e.target.value);
+  $('guide_find').onkeydown = (e) => e.stopPropagation();   // typing here is not a shortcut
   showHelp(document.querySelector('[data-help="' + localStorage.getItem('qrtz-help') + '"]') ? localStorage.getItem('qrtz-help') : 'start');
   // On the website, the parts that need the app say so.
   if (!window.qrtzPictures) {
@@ -2820,7 +3074,7 @@
     // Ctrl, Alt and Cmd belong to the browser and the app's menu (Ctrl+Shift+1 sends the picture to a display).
     if (e.ctrlKey || e.altKey || e.metaKey || e.repeat) return;
     // Typing in a text box (the name) is typing, not keys for the show.
-    if (e.target && e.target.matches && e.target.matches('input[type=text], textarea')) return;
+    if (e.target && e.target.matches && e.target.matches('input[type=text], input[type=search], textarea')) return;
     // With the Keys panel open, keys only close it (Esc, or ? again), so nothing changes behind it.
     if (keysPanel.open) { if (e.key === '?') { e.preventDefault(); keysPanel.close(); } return; }
     if ($('log_panel').open || $('share_panel').open) return;
@@ -2929,7 +3183,8 @@
       b.classList.toggle('pick', st.held !== null && b.dataset.scene === st.tempoPick && st.tempoPick !== st.held);
     }
     $('follow').setAttribute('aria-pressed', String(st.held === null));
-    $('scene_coming').textContent = sceneComing ? sceneNames[sceneComing].toLowerCase() + (st.from !== st.to ? ' fading in' : ' on the next bar') : '';
+    // A scene that was asked for while its shaders are still being built says so (it used to say "on the next bar" for as long as that took).
+    $('scene_coming').textContent = sceneComing ? sceneNames[sceneComing].toLowerCase() + (st.from !== st.to ? ' fading in' : demo.sceneBuilding === sceneComing ? ' getting ready' : ' on the next bar') : '';
     $('scene_note').textContent = st.held !== null
       ? 'Held by hand. Auto would show ' + sceneNames[st.tempoPick] + '.'
       : !st.rotating ? 'The tempo picks the scene' + (beats.locked ? ': ' + Math.round(beats.bpm) + ' BPM is ' + sceneNames[st.tempoPick] + '.' : '.')
@@ -2973,8 +3228,11 @@
     // Silence: after beat_quiet_sec the beat light and squares stay dark (a light flashing in
     // silence only confuses); after silence_flag_sec a red flag says so.
     const op = SETTINGS.operator;
-    silentSec = live && sound.meter < 0.05 ? silentSec + dt : 0;
-    nightTick(dt, live && sound.meter >= 0.05);
+    // Dec 30, 2026: judged on the sound after its lift (as the beat reader judges it, audio.drop_min_level), not on the raw level:
+    // the owner's computer sound came in near -46 dB, under the old mark, and the panel said "No sound" while the music played.
+    const heard = live && sound.rms.bass + sound.rms.mids + sound.rms.treble >= SETTINGS.audio.drop_min_level;
+    silentSec = live && !heard ? silentSec + dt : 0;
+    nightTick(dt, heard);
     const quiet = silentSec >= op.beat_quiet_sec;
     $('beat').classList.toggle('on', live && !quiet && demo.motion.kick > 0.5);
     // The Level meter, with a red peak line that falls back slowly.
@@ -3012,6 +3270,7 @@
       bpm.classList.toggle('none', !locked);
       $('bpm_what').textContent = fromLink ? 'BPM · tempo from Ableton Link'
         : locked ? 'BPM · beat from the ' + heard + ' (audio)' : 'BPM · no beat yet';
+      $('bpm_what').title = $('bpm_what').textContent;
       $('link_note').hidden = link === null;
       if (link) $('link_note').textContent = linkWords(link);
       $('gain').hidden = source === null;
@@ -3021,8 +3280,8 @@
         $('progress').setAttribute('aria-valuenow', String(Math.round(sound.duration ? 100 * sound.position / sound.duration : 0)));
         showTransport();
       }
-      $('fps').textContent = Math.round(demo.fps) + ' fps' + (demo.lightStep > 0 ? ' · light ' + lightShare(demo.lightStep) : '');
-      $('fps').title = demo.lightStep > 0 ? 'Light setting: this computer\'s graphics chip couldn\'t keep up, so the picture is drawn at ' + lightShare(demo.lightStep) + ' of its size and scaled up. It goes back by itself when there is room.' : '';
+      $('fps').textContent = Math.round(demo.fps) + ' fps' + (demo.lightStep > 0 ? ' · light' + (SETTINGS.lite.steps[demo.lightStep] < 1 ? ' ' + lightShare(demo.lightStep) : '') : '');
+      $('fps').title = demo.lightStep > 0 ? 'Light setting: this computer\'s graphics chip couldn\'t keep up, so the picture is drawn with less fine detail' + (SETTINGS.lite.steps[demo.lightStep] < 1 ? ', at ' + lightShare(demo.lightStep) + ' of its size and scaled up' : ', at its full size') + '. It goes back by itself when there is room.' : '';
       $('fps').classList.toggle('bad', demo.fps < op.fps_alert);
       $('fps').classList.toggle('warn', demo.fps >= op.fps_alert && demo.fps < op.fps_warn);
       // The live crystal: its shape and spin angle.
@@ -3035,11 +3294,13 @@
         if (link && link.listening && !fromLink && locked) flags.push(['warn', 'Link off · audio beat']);
         else if (!locked) flags.push(['warn', 'No beat yet · clock']);
         if (silentSec >= op.silence_flag_sec) flags.push(['bad', 'No sound ' + Math.round(silentSec) + ' s']);
+        // A quiet input that needed more lift than the microphone is allowed: said plainly, so a low Level meter is no puzzle.
+        else if (sound.autoGain.gain > SETTINGS.audio.auto_gain.max) flags.push(['ok', 'Quiet sound · lifted ×' + Math.round(sound.autoGain.gain)]);
       }
       $('flags').replaceChildren(...(flags.length ? flags : source !== null ? [['ok', 'All inputs working']] : []).map(([kind, text]) => {
         const s = document.createElement('span'); s.className = kind; s.textContent = text; return s;
       }));
-      const urgent = flags.find((f) => f[0] === 'bad') || flags[0];
+      const urgent = flags.find((f) => f[0] === 'bad') || flags.find((f) => f[0] === 'warn');
       $('chip_flag').hidden = !urgent;
       if (urgent) {
         $('chip_flag').textContent = urgent[1].startsWith('Link off') ? 'Link off' : urgent[1].startsWith('No sound') ? 'No sound' : 'No beat';
@@ -3101,7 +3362,7 @@
     }
     for (const kind of ['output', 'preview']) {
       const engine = kind === 'output' ? demo : preview;
-      if (!engine || engine.recording) continue;   // the video recorder sets its own size
+      if (!engine || engine.recording || engine.sizeHeld) continue;   // the video recorder sets its own size, and so does the speed test
       const size = largest[kind];
       if (JSON.stringify(engine.outputSize || null) !== JSON.stringify(size)) engine.outputSize = size;
       (kind === 'output' ? stage : $('preview_stage')).classList.toggle('out', !!size);

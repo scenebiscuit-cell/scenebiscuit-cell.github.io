@@ -363,6 +363,10 @@ uniform vec2 uGridTravel;   // Grid: how far the camera has glided over the tile
 uniform vec3 uGridHaze;     // Grid: the haze far tiles fade into
 uniform vec4 uGridTint;     // Grid, coloured glass where a tile has no crystal in it: x how much (0: the dim picture, as it was); y colour bands across one tile; z how fast the colours run, against the flow; w the glass's brightness
 uniform vec4 uGridGlass;    // Grid, the tiles as blocks of glass: x the bevelled rim's width, in tiles; y how strongly its sides are lit and shaded; z colour push (1 leaves it); w lift of the dark parts (1 leaves it, 0 off)
+uniform vec4 uGridBlocks;   // Grid, the tiles as blocks that stand up from the floor (Dec 30, 2026): x how tall the tallest stands, in picture heights (0: a flat floor, as before); y the share of its height a block keeps in silence; z how bright a block's sides are, against its top; w how many steps the view takes down through the blocks
+uniform vec3 uGridLevels;   // the bass, mids and treble the blocks stand on: quick to rise, slower to fall
+uniform vec4 uGridHeart;    // Grid, the whole crystal where the mirrors of a kaleidoscope look meet (Dec 30, 2026): x how much of it shows, 0 to 1 (0: none, as before); y its size, as a share of its size in the other scenes; z how dark the shade behind it is, 0 to 1; w how far that shade reaches, in picture heights
+uniform float uPhotoDim;    // how much of the photo is behind the crystal in its picture
 uniform sampler2D uMeter;   // Grid: this same picture drawn small just before (rgb), with the plain crystal picture's brightness (a)
 uniform sampler2D uLevelRef; // Grid: the plain crystal picture's brightness, followed slowly (GRID_LEVEL below keeps it)
 uniform float uMeterPass;   // 1 while that small picture is being drawn
@@ -372,6 +376,8 @@ uniform float uLevelGain;   // the most it may be brightened or dimmed to get th
 uniform float uLineWidth;
 uniform float uLineDark;
 uniform float uLineShow;
+uniform vec4 uLineStyle;    // Grid (Dec 30, 2026): x the lines' style now, y the one they are changing to, z how far along that change, w how far the lines have run (their movement)
+uniform vec2 uLineLook;     // Grid: x how much a moving style darkens the picture, y how much light the lit styles add
 uniform float uStep;
 uniform float uTurn;
 uniform float uViewTurn;
@@ -539,11 +545,42 @@ vec3 sharpTexture(vec2 uv) {
     return max(sum / total, vec3(0.0));
 }
 
+// A tile's edge alone: how far a place on the grid is from it.
+float tileEdge(vec2 grid, int shape) {
+    vec2 id; float edge = 1.0;
+    if (shape == SHAPE_HEXAGON) hexagonTile(grid, id, edge);
+    else if (shape == SHAPE_TRIANGLE) triangleTile(grid, id, edge);
+    else if (shape == SHAPE_DIAMOND) squareTile(vec2(grid.x + grid.y, grid.y - grid.x) * 0.7071068, id, edge);
+    else squareTile(grid, id, edge);
+    return edge;
+}
+// One style of line (Dec 30, 2026; the owner: "grids lines to change to different line styles and move as well"). d: how far from
+// the tile's edge, on its side (sd: the same, with the far side of the edge negative); along: how far along the edge, in tiles;
+// w: the line's width. x: how much it darkens, y: how much light it adds. Every style but the first travels along the edge (uLineStyle.w).
+vec2 lineStyle(float style, float d, float sd, float along, float w) {
+    float run = uLineStyle.w;
+    if (style < 0.5) return vec2(1.0 - smoothstep(0.0, w, d), 0.0);                                             // a plain dark line, as it was
+    if (style < 1.5) return vec2((1.0 - smoothstep(w * 1.2, w * 1.6, d)) * (1.0 - smoothstep(0.28, 0.33, abs(fract(along * 4.0 - run) - 0.5))), 0.0) * uLineLook.x;     // dashes that march
+    if (style < 2.5) {                                                                                          // beads of light
+        float bead = 1.0 - smoothstep(w * 1.0, w * 1.6, length(vec2((fract(along * 6.0 - run * 1.5) - 0.5) / 6.0, d)));
+        return vec2(0.5 * (1.0 - smoothstep(0.0, w * 0.6, d)) * uLineLook.x, bead);
+    }
+    if (style < 3.5) {                                                                                          // neon: a lit line with a pulse running along it
+        float at = (fract(along * 0.5 - run * 0.5) - 0.5) * 6.0;
+        return vec2(0.0, (0.6 * (1.0 - smoothstep(w * 0.4, w * 0.8, d)) + 0.3 * exp(-d / (w * 3.0))) * (1.0 + 1.5 * exp(-at * at)));
+    }
+    if (style < 4.5) {                                                                                          // rails with sleepers that run past
+        float rail = 1.0 - smoothstep(w * 0.3, w * 0.6, abs(d - w * 1.5));
+        float sleeper = (1.0 - smoothstep(w * 1.4, w * 1.5, d)) * (1.0 - smoothstep(0.10, 0.16, abs(fract(along * 8.0 - run * 2.0) - 0.5)));
+        return vec2(max(rail, 0.8 * sleeper) * uLineLook.x, 0.0);
+    }
+    return vec2((1.0 - smoothstep(w * 0.5, w * 0.9, abs(sd - w * 2.2 * sin(along * 14.0 - run * 6.28318)))) * uLineLook.x, 0.0);      // a wave that travels
+}
 vec3 pattern(vec2 p, float aspect, float cells, int shape, float wedges) {
     // The camera glides over a tiled look; a kaleidoscope look keeps its centre.
     vec2 grid = (p + (shape == SHAPE_RADIAL ? vec2(0.0) : uGridTravel)) * cells;
     vec2 id = vec2(0.0);
-    float edge = 1.0;
+    float edge = 1.0, radialAlong = 0.0;
     vec2 inTile = grid;
     if (shape == SHAPE_HEXAGON) {
         inTile = hexagonTile(grid, id, edge);
@@ -563,6 +600,7 @@ vec3 pattern(vec2 p, float aspect, float cells, int shape, float wedges) {
         id = vec2(0.0);
         if (shape == SHAPE_RADIAL) {
             edge = fromCenter * min(sin(around), sin(wedge * 0.5 - around));
+            radialAlong = fromCenter;
         }
     }
     float viewAngle = uTurn * uViewTurn + uKick * uKickTwist + uDrop * uDropTumble * TWO_PI * (hash2(id + 3.0).x - 0.5) * (1.0 - uMandala);
@@ -588,7 +626,21 @@ vec3 pattern(vec2 p, float aspect, float cells, int shape, float wedges) {
         float grey = dot(tile, vec3(0.2126, 0.7152, 0.0722));
         tile = mix(tile, glass * (uGridTint.w + grey * 1.5), uGridTint.x * (1.0 - texture(uCrystal, crystal).a));
     }
-    tile *= 1.0 - uLineDark * uLineShow * (1.0 - smoothstep(0.0, uLineWidth, edge));
+    if (uLineShow > 0.001 && edge < uLineWidth * 9.0) {
+        // Where along its edge this is: across the edge's slope, turned the same way on both sides of it, so a dash on one
+        // tile's side meets its other half on the next tile's. In a round kaleidoscope the lines are spokes: along is outward.
+        float along = radialAlong, sd = edge;
+        if (shape != SHAPE_RADIAL) {
+            vec2 n = vec2(tileEdge(grid + vec2(0.002, 0.0), shape), tileEdge(grid + vec2(0.0, 0.002), shape)) - edge;
+            vec2 way = vec2(-n.y, n.x) / max(length(n), 1e-6);
+            float flip = (way.x < -0.02 || (abs(way.x) <= 0.02 && way.y < 0.0)) ? -1.0 : 1.0;
+            along = dot(grid, way) * flip; sd = edge * flip;
+        }
+        vec2 line = mix(lineStyle(uLineStyle.x, edge, sd, along, uLineWidth), lineStyle(uLineStyle.y, edge, sd, along, uLineWidth), uLineStyle.z);
+        float k = fract(along * 0.15 + uLineStyle.w * 0.05) * 6.0;
+        vec3 lit = mix(mix(paintAt(int(k)), paintAt((int(k) + 1) % 6), fract(k)), vec3(1.0), 0.45);
+        tile = tile * (1.0 - min(uLineDark * line.x, 1.0) * uLineShow) + lit * line.y * uLineLook.y * uLineShow;
+    }
     // A tile is a block of glass with a bevelled rim (settings grid.glass_*): the side of the rim that faces the light,
     // up and to the left, is lit, the far side shaded, so the tiles stand up from the picture. Fixed light: nothing here follows the music.
     if (uGridGlass.y > 0.001) {
@@ -601,28 +653,76 @@ vec3 pattern(vec2 p, float aspect, float cells, int shape, float wedges) {
     return tile;
 }
 
+// The floor a point of the view lies on: the whole pattern turns with the crystal, and on a drop (D45) rings of petals turn
+// against each other in the Mandala and one ring runs outward through the pattern and pushes it aside as it passes.
+vec2 gTurn = vec2(1.0, 0.0);      // the turn's cosine and sine, worked out once a pixel (the blocks ask for the floor many times)
+vec2 gridFloor(vec2 p) {
+    p = vec2(gTurn.x * p.x - gTurn.y * p.y, gTurn.y * p.x + gTurn.x * p.y);
+    if (uDrop < 0.0005) return p;
+    float far = length(p), swirl = uDrop * uDropSwirl * sin(far * uDropRings * 6.28318) * uMandala;
+    float sc = cos(swirl), ss = sin(swirl);
+    p = vec2(sc * p.x - ss * p.y, ss * p.x + sc * p.y);
+    float front = (1.0 - uDrop) * 1.3;
+    return p - p / max(far, 1e-4) * uDropPush * uDrop * exp(-pow((far - front) / 0.15, 2.0));
+}
+// Grid, the blocks (Dec 30, 2026): how tall the block of the tile at a floor point stands. A third of the tiles stand on the
+// bass, a third on the mids and a third on the treble, each to its own share: an equaliser laid out as a floor. A kaleidoscope
+// look (one mirror over the whole picture) has no blocks.
+float blockOf(vec2 q, float cells, int shape) {
+    if (shape == SHAPE_RADIAL) return 0.0;
+    vec2 id = vec2(0.0), grid = (q + uGridTravel) * cells; float edge = 1.0;
+    if (shape == SHAPE_HEXAGON) hexagonTile(grid, id, edge);
+    else if (shape == SHAPE_TRIANGLE) triangleTile(grid, id, edge);
+    else if (shape == SHAPE_DIAMOND) squareTile(vec2(grid.x + grid.y, grid.y - grid.x) * 0.7071068, id, edge);
+    else squareTile(grid, id, edge);
+    vec2 r = hash2(id + 3.7);
+    float level = r.x < 0.34 ? uGridLevels.x : r.x < 0.67 ? uGridLevels.y : uGridLevels.z;
+    return uGridBlocks.x * (0.45 + 0.55 * r.y) * (uGridBlocks.y + (1.0 - uGridBlocks.y) * level);
+}
+float blockHigh(vec2 at) {
+    vec2 q = gridFloor(at);
+    float h = blockOf(q, uCells, int(uShape + 0.5));
+    if (uLookMix > 0.001) h = mix(h, blockOf(q, uCellsB, int(uShapeB + 0.5)), uLookMix);
+    return h;
+}
+
 void main() {
     float aspect = uRes.x / uRes.y;
     vec2 p = (vUV - 0.5) * vec2(aspect, 1.0);
     // Grid, the camera (settings grid.cam_*): it leans from straight down, so the tiles run away from it as a floor, nearer at the
     // bottom of the picture and smaller toward the top, where they fade into haze. The middle of the picture stays where it was
     // and at its old size, so a kaleidoscope look keeps its centre. away: how far off this pixel's tile is, 1 in the middle.
-    float away = 1.0;
+    gTurn = vec2(cos(uTurn), sin(uTurn));
+    float away = 1.0, side = 0.0;        // side: over 0 where the view lands on the side of a block, more the lower down it
     if (uGridCam.x > 0.001) {
         float cl = cos(uGridCam.x), sl = sin(uGridCam.x);
         vec3 ray = vec3(p.x, p.y * cl + sl, p.y * sl - cl);
-        away = cl / max(-ray.z, 0.05);
+        float down = max(-ray.z, 0.05);
+        away = cl / down;
         p = vec2(ray.x * away, ray.y * away - sl);
+        if (uGridBlocks.x > 0.001) {
+            // The view's ray is walked down from the tallest block's height to the floor; where it first lies inside a block
+            // the place is found finely between the two steps: on the block's top, or part way down its side.
+            float tall = min(uGridBlocks.x, cl * 0.8), steps = max(uGridBlocks.w, 4.0), was = tall;
+            for (int i = 0; i < 24; i++) {
+                if (float(i) >= steps) break;
+                float z = tall * (1.0 - (float(i) + 1.0) / steps);
+                if (blockHigh(ray.xy * ((cl - z) / down) - vec2(0.0, sl)) >= z) {
+                    float lo = z, hi = was;
+                    for (int k = 0; k < 6; k++) { float mid = 0.5 * (lo + hi); if (blockHigh(ray.xy * ((cl - mid) / down) - vec2(0.0, sl)) >= mid) lo = mid; else hi = mid; }
+                    p = ray.xy * ((cl - lo) / down) - vec2(0.0, sl);
+                    float h = blockHigh(p);
+                    side = step(tall / steps * 0.05, h - lo) * (1.0 - 0.45 * clamp(lo / max(h, 1e-4), 0.0, 1.0));
+                    // a side takes its colour from a little way inside its tile (past the rim and the line between tiles), so it is one clean face
+                    if (side > 0.0) p += normalize(ray.xy + vec2(0.0, 1e-5)) * 0.04;
+                    away = (cl - lo) / down;
+                    break;
+                }
+                was = z;
+            }
+        }
     }
-    float c = cos(uTurn), s = sin(uTurn);
-    p = vec2(c * p.x - s * p.y, s * p.x + c * p.y);
-    // A drop (D45): in the Mandala, rings of petals turn against each other and settle back; in
-    // both, one ring runs outward through the pattern and pushes it aside as it passes.
-    float far = length(p), swirl = uDrop * uDropSwirl * sin(far * uDropRings * 6.28318) * uMandala;
-    float sc = cos(swirl), ss = sin(swirl);
-    p = vec2(sc * p.x - ss * p.y, ss * p.x + sc * p.y);
-    float front = (1.0 - uDrop) * 1.3;
-    p -= p / max(far, 1e-4) * uDropPush * uDrop * exp(-pow((far - front) / 0.15, 2.0));
+    p = gridFloor(p);
     vec3 color = pattern(p, aspect, uCells, int(uShape + 0.5), uWedges);
     if (uLookMix > 0.001) {
         color = mix(color, pattern(p, aspect, uCellsB, int(uShapeB + 0.5), uWedgesB), uLookMix);
@@ -631,6 +731,7 @@ void main() {
         float grey = dot(color, vec3(0.2126, 0.7152, 0.0722));
         color = pow(max(mix(vec3(grey), color, uGridGlass.z), 0.0), vec3(1.0 / uGridGlass.w));
     }
+    color *= 1.0 - side * (1.0 - uGridBlocks.z);          // a block's side is darker than its top, darker toward the floor
     if (uGridCam.x > 0.001) color = mix(color, uGridHaze, 1.0 - exp(-max(away - 1.0, 0.0) * uGridCam.w));
     color = mix(color, texture(uCrystal, vUV).rgb, uPlain);
     float bright = dot(color, vec3(0.3, 0.6, 0.1));
@@ -651,6 +752,20 @@ void main() {
         // few bright pieces in a dark slice keep their colour instead of washing out to white.
         float lit = dot(color, vec3(0.2126, 0.7152, 0.0722));
         color *= gain > 1.0 ? gain / (1.0 + lit * (gain - 1.0)) : gain;
+    }
+    // The whole crystal at the heart of a kaleidoscope look (Dec 30, 2026; the owner: the crystal must be the focal point). One mirror
+    // over the picture shows a thin slice of the crystal all round, so the crystal itself was nowhere to be seen. It now stands where
+    // the mirrors meet, a soft shade behind it, and the pattern reads as its light thrown outward. It is laid on after the brightness
+    // hold, in its own colours, and is left out of the small picture that hold measures.
+    if (uGridHeart.x > 0.001 && uMeterPass < 0.5) {
+        float size = mix(uGridHeart.y, 1.0, uPlain);
+        vec2 at = (vUV - 0.5) / size + 0.5;
+        float inside = step(abs(at.x - 0.5), 0.5) * step(abs(at.y - 0.5), 0.5) * uGridHeart.x * (1.0 - uPlain);
+        vec4 gem = texture(uCrystal, at);
+        vec3 bare = max(gem.rgb - texture(uPicture, at).rgb * uPhotoDim * (1.0 - gem.a), 0.0) * smoothstep(0.0, 0.25, gem.a);
+        float far = length((vUV - 0.5) * vec2(aspect, 1.0)) / max(uGridHeart.w, 1e-4);
+        color *= 1.0 - uGridHeart.z * uGridHeart.x * (1.0 - uPlain) * exp(-far * far);
+        color = mix(color, color * (1.0 - gem.a) + bare, inside);
     }
     float whole = dot(texture(uCrystal, vUV).rgb, vec3(0.2126, 0.7152, 0.0722));
     fragColor = vec4(color, mix(1.0, whole, uMeterPass));
@@ -3013,6 +3128,7 @@ uniform vec4 uDealA, uDealB, uDealC;       // this world, the next and the one a
 uniform vec4 uSkyA, uSkyB;        // this world's sky and the next one's: how big its galaxy is, how far to the side, how far up, how misty the land
 uniform sampler2D uPlanets;      // four planets, two by two (tools/blender/door_planets.py). R: the light on them, as a square root; G: dark to pale; B: how solid
 uniform float uDoorStain;        // which of eight finishes the door in view has
+uniform float uLooks;           // how many looks a pixel on the door's edge gets, 1 to 4 (two: corner to corner)
 uniform sampler2D uFrontIn;      // what stands on this side of the door (scene_door_front.glsl): its colour, already weighed, and how much it hides
 uniform float uRidePhase;       // where on its line this world's ride begins: each has its own swoops
 uniform float uPalette;         // how much of the DJ's palette is in the colours
@@ -3047,9 +3163,15 @@ const float GALAXY_UP = 0.172;  // how high the galaxy's middle stands, as a slo
 // it throws; how far the door has formed out of it; how far off the nearest solid thing is.
 vec3 starIn = vec3(0.0), starTint = vec3(1.0);
 // The crystal by itself: the shared picture of it has the photo, dimmed, behind it, which comes off here.
+// (Dec 31, 2026) Both lookups name their level (textureLod, level 0: the picture as it was drawn behind the crystal, so it
+// comes off exactly). Written as texture(), which works its level out from the neighbouring pixels, they made the Windows
+// graphics driver run both sides of every "if" around them: every pixel of the picture paid for the door, its sixteen looks
+// at the crystal and the ground, whether it showed them or not. Measured on a laptop chip at 1920 x 1080: this shader took
+// 68 ms a frame before the door and 51 ms in the passage; with this and doorNear() below, 41 and 27. Never use texture(),
+// dFdx(), dFdy() or fwidth() in this file.
 vec4 crystalOnly(vec2 uv) {
-    vec4 c = texture(uCrystal, uv);
-    return vec4(max(c.rgb - texture(uPicture, uv).rgb * uPhotoDim * (1.0 - c.a), 0.0) * smoothstep(0.0, 0.25, c.a), c.a);
+    vec4 c = textureLod(uCrystal, uv, 0.0);
+    return vec4(max(c.rgb - textureLod(uPicture, uv, 0.0).rgb * uPhotoDim * (1.0 - c.a), 0.0) * smoothstep(0.0, 0.25, c.a), c.a);
 }
 
 float starPower = 0.0, stands = 1.0, solidAt = 1e9, inGem = 0.0;   // inGem: how much of the star is inside the crystal in the door
@@ -3090,11 +3212,22 @@ float boxAt(vec3 ro, vec3 rd, vec3 a, vec3 b, out vec3 n) {
     return near > far || near < 0.0 ? -1.0 : near;
 }
 
+// (Dec 31, 2026) Can the ray meet the door at all? A box round everything doorHit knows: the frame with its feet and its
+// moulding, the leaf wherever it swings (0.932 long from its hinge at x -0.466, so never beyond x -1.40 or z +-0.94), the knob
+// on it, and the doorway itself, with a centimetre to spare. Most of the picture is nowhere near the door, and doorHit is
+// asked up to six times for every pixel (four of them to find the door's edges), so it asks this first.
+bool doorNear(vec3 ro, vec3 rd) {
+    vec3 inv = 1.0 / (rd + vec3(1e-6)), a = (vec3(-1.41, -0.01, -0.95) - ro) * inv, b = (vec3(0.725, 2.37, 0.95) - ro) * inv, lo = min(a, b), hi = max(a, b);
+    float far = min(min(hi.x, hi.y), hi.z);
+    return max(max(lo.x, lo.y), lo.z) <= far && far >= 0.0;
+}
+
 // The door in its frame. Returns what the ray meets: 0 nothing, 1 frame, 2 leaf, 3 knob, 4 the open doorway.
 // p: where (for the leaf, on the leaf itself); n: the way that side faces, in the world.
 int doorHit(vec3 ro, vec3 rd, float swing, out float t, out vec3 p, out vec3 n) {
     int what = 0; t = 1e9; p = vec3(0.0); n = vec3(0.0, 0.0, -1.0);
     vec3 m;
+    if (!doorNear(ro, rd)) return 0;
     for (int i = 0; i < 7; i++) {
         // The two posts, their feet, the beam, the moulding along its top and the diamond's block in its middle.
         float sd = i == 0 || i == 2 ? -1.0 : 1.0;
@@ -3571,17 +3704,17 @@ void main() {
         }
     }
     vec2 aim = q + vec2(0.0, shift);
-    int looks = edge ? 4 : 1;
+    int looks = edge ? clamp(int(uLooks + 0.5), 1, 4) : 1;
     c = vec3(0.0); float frontA = 0.0;
     for (int i = 0; i < 4; i++) {
         if (i >= looks) break;
-        vec2 o = edge ? (vec2(float(i & 1), float(i >> 1)) - 0.5) * 0.5 / uRes.y : vec2(0.0);
+        vec2 o = edge ? (vec2(float(i & 1), float((i >> 1) ^ (i & 1))) - 0.5) * 0.5 / uRes.y : vec2(0.0);
         c += min(lookAlong(ro, turned * normalize(vec3(aim + o, lens)), id, picture, place), vec3(edge ? 1.3 : 8.0)) / float(looks);
     }
     if (edge) place = 1.0;
     // Rocks and clouds on this side of the door: before it, or seen out of the passage's far end.
     {
-        vec4 near = texelFetch(uFrontIn, ivec2(gl_FragCoord.xy), 0);
+        vec4 near = textureLod(uFrontIn, gl_FragCoord.xy / uRes, 0.0);      // (on the light setting this picture is smaller than the screen's)
         float k = z < 0.0 ? 1.0 : texelFetch(uRideIn, ivec2(gl_FragCoord.xy), 0).a < 0.0 ? smoothstep(0.35, 0.80, z / uLong) : 0.0;
         c = c * (1.0 - near.a * k) + near.rgb * k; frontA = near.a * k;
     }
@@ -4021,11 +4154,23 @@ uniform float uStars;       // the stars' light
 uniform float uCross;       // every how many blocks a cross street opens
 uniform vec4 uGem;          // the crystal's place in the street: x how much it is there (0: the flat picture over the scene, as it was), y how far ahead of the camera (blocks), z its height over the road, w its radius (blocks)
 uniform vec3 uGemLight;     // x its mirror image in the wet road, y its light on the road under it, z how far it drifts to either side (blocks)
+uniform vec4 uBall;         // the mirror ball's spots of light on the street: x how bright (0: none), y the ball's turn (radians), z how many facets go round it, w a spot's size (share of its facet)
+vec3 gGem;                  // the crystal's place in the street (set in main)
+uniform float uCrown;       // the share of the buildings that step in to a narrower upper part (0: plain boxes, as before)
+uniform vec2 uCam;          // the camera's place across the street, in blocks from its middle, and how far it is turned to one side (radians)
+uniform vec4 uLife;         // the street's life: x how much the dancers show (0: none), y how much the cars show, z the beat within the bar (0 to 4, running on smoothly), w the traffic's clock: how far it has come, in blocks
+uniform vec4 uLifeLook;     // x a dancer's height in blocks, y a car's size (1: a fifth of a block wide), z the light on the dancers and on the cars' paint, w the cars' lamps
+uniform vec4 uLifeSolid;    // the dancers and cars as solid, lit bodies: x 1 solid, 0 the flat ones; z how dark the road is under them; w the light the cars' lamps lay on the road
+uniform vec4 uWinMeter;     // (Dec 30, 2026) the windows as the level meter: x on or off, y the light of the windows above the building's level against those below, z the bright floor at the level itself, w the level a silent band's building keeps (a share of its height)
+uniform vec3 uRoofs;        // (Dec 30, 2026) things on the roofs: x the share of buildings that carry one (a water tower, a sign or an aerial), y their size, z their lights
 uniform vec3 uColor0;       // the palette, dark to bright
 uniform vec3 uColor1;
 uniform vec3 uColor2;
 uniform vec3 uColor3;
 
+// ZERO is always 0, but the graphics driver cannot know that, so it keeps each loop below as a loop. Windows drivers otherwise write
+// every pass of every loop out in full, and this shader then took 11 to 60 seconds to build before the scene could show.
+#define ZERO int(min(uTime, 0.0))
 float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
 float vnoise(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); return mix(mix(hash(i), hash(i + vec2(1.0, 0.0)), f.x), mix(hash(i + vec2(0.0, 1.0)), hash(i + vec2(1.0, 1.0)), f.x), f.y); }
 
@@ -4056,6 +4201,14 @@ float tallOf(vec2 cell) {
     return uTall * (uFloor * (0.5 + own) + (1.0 - uFloor) * level(f) * (0.55 + 0.45 * hash(cell + 9.0))) * (1.0 - sin(uDrop * 3.14159));
 }
 
+// Where a ray meets a box, or -1; n: the face it met.
+float boxHit(vec3 ro, vec3 rd, vec3 lo, vec3 hi, vec2 sgn, out vec3 n) {
+    vec3 t0 = (lo - ro) / rd, t1 = (hi - ro) / rd, tmin = min(t0, t1), tmax = max(t0, t1);
+    float tn = max(max(tmin.x, tmin.y), tmin.z), tf = min(min(tmax.x, tmax.y), tmax.z);
+    n = tn == tmin.x ? vec3(-sgn.x, 0.0, 0.0) : tn == tmin.y ? vec3(0.0, -sign(rd.y), 0.0) : vec3(0.0, 0.0, -sgn.y);
+    return tn < tf && tn > 0.0 ? tn : -1.0;
+}
+
 // The first building a ray meets, going block by block. Returns how far along the ray, or -1;
 // n: the face it met; cell: the building's block; top: its height.
 float trace(vec3 ro, vec3 rd, int steps, out vec3 n, out vec2 cell, out float top) {
@@ -4063,18 +4216,31 @@ float trace(vec3 ro, vec3 rd, int steps, out vec3 n, out vec2 cell, out float to
     vec2 c = floor(ro.xz), sgn = sign(rd.xz), inv = 1.0 / abs(rd.xz);
     vec2 next = (c + max(sgn, 0.0) - ro.xz) / rd.xz;
     float half_ = 0.5 * mix(0.74, 0.96, uBassWide * uWide);        // the bass widens every building
-    for (int i = 0; i < steps; i++) {
+    for (int i = ZERO; i < steps; i++) {
         float h = tallOf(c);
         if (h > 0.0) {
-            vec3 lo = vec3(c.x + 0.5 - half_, -1.0, c.y + 0.5 - half_), hi = vec3(c.x + 0.5 + half_, h, c.y + 0.5 + half_);
-            vec3 t0 = (lo - ro) / rd, t1 = (hi - ro) / rd;
-            vec3 tmin = min(t0, t1), tmax = max(t0, t1);
-            float tn = max(max(tmin.x, tmin.y), tmin.z), tf = min(min(tmax.x, tmax.y), tmax.z);
-            if (tn < tf && tn > 0.0) {
-                n = tn == tmin.x ? vec3(-sgn.x, 0.0, 0.0) : tn == tmin.y ? vec3(0.0, -sign(rd.y), 0.0) : vec3(0.0, 0.0, -sgn.y);
-                cell = c; top = h;
-                return tn;
+            // (Dec 29, 2026) Some buildings step in to a narrower upper part: a lower box to its shoulder, and a slimmer one on it.
+            float low = hash(c + 4.0) < uCrown ? h * mix(0.5, 0.8, hash(c + 6.0)) : h, slim = half_ * mix(0.5, 0.78, hash(c + 8.0));
+            vec3 n1, n2; vec2 mid = c + 0.5;
+            float a = boxHit(ro, rd, vec3(mid.x - half_, -1.0, mid.y - half_), vec3(mid.x + half_, low, mid.y + half_), sgn, n1);
+            float b = low < h ? boxHit(ro, rd, vec3(mid.x - slim, low - 1e-3, mid.y - slim), vec3(mid.x + slim, h, mid.y + slim), sgn, n2) : -1.0;
+            // (Dec 30, 2026) Something on the roof gives the building an outline against the sky: a water tower, a sign that
+            // stands on the edge over the street, or an aerial. One more box; top comes back as minus its kind.
+            float item = -1.0, kind = 0.0; vec3 n3;
+            if (uRoofs.x > 0.0 && hash(c + 51.0) < uRoofs.x) {
+                float k = hash(c + 53.0), sz = uRoofs.y, wide = low < h ? slim : half_;
+                vec2 at = mid + (vec2(hash(c + 55.0), hash(c + 57.0)) - 0.5) * wide;
+                vec3 lo3, hi3;
+                if (k < 0.34) { kind = 1.0; lo3 = vec3(at.x - 0.07 * sz, h + 0.03 * sz, at.y - 0.07 * sz); hi3 = vec3(at.x + 0.07 * sz, h + 0.17 * sz, at.y + 0.07 * sz); }
+                else if (k < 0.67) { kind = 2.0; float ex = mid.x + (mid.x > 0.0 ? -1.0 : 1.0) * wide * 0.9; lo3 = vec3(ex - 0.012, h + 0.02 * sz, mid.y - wide * 0.7); hi3 = vec3(ex + 0.012, h + 0.17 * sz, mid.y + wide * 0.7); }
+                else { kind = 3.0; float thin = max(0.008, length(mid - ro.xz) * 0.0012); lo3 = vec3(at.x - thin, h, at.y - thin); hi3 = vec3(at.x + thin, h + 0.36 * sz * (0.6 + 0.8 * hash(c + 59.0)), at.y + thin); }
+                item = boxHit(ro, rd, lo3, hi3, sgn, n3);
             }
+            float best = -1.0;
+            if (a > 0.0) { best = a; n = n1; top = low; }
+            if (b > 0.0 && (best < 0.0 || b < best)) { best = b; n = n2; top = h; }
+            if (item > 0.0 && (best < 0.0 || item < best)) { best = item; n = n3; top = -kind; }
+            if (best > 0.0) { cell = c; return best; }
         }
         if (next.x < next.y) { c.x += sgn.x; next.x += inv.x; } else { c.y += sgn.y; next.y += inv.y; }
     }
@@ -4091,7 +4257,7 @@ vec3 lampLight(vec3 p) {
 // The lamps a ray passes on its way, up to the first thing it meets: a bright point and its halo in the damp air.
 vec3 lampGlow(vec3 ro, vec3 rd, float far) {
     float sum = 0.0, z0 = floor(ro.z * 0.5) * 2.0 + 1.0;
-    for (int i = 0; i < 9; i++) for (int k = 0; k < 2; k++) {
+    for (int i = ZERO; i < 9; i++) for (int k = ZERO; k < 2; k++) {
         vec3 to = vec3(k == 0 ? -0.86 : 0.86, 0.34, z0 + 2.0 * float(i) * sign(rd.z)) - ro;
         float t = dot(to, rd); if (t < 0.0 || t > far) continue;
         vec3 off = to - rd * t; float d2 = dot(off, off);
@@ -4116,6 +4282,18 @@ vec3 skyAt(vec3 rd) {
 vec3 face(vec3 p, vec3 n, vec2 cell, float top, float far) {
     float own = hash(cell + 2.0), make = hash(cell + 21.0);
     vec3 wall = mix(uColor0, uColor1, 0.2 + 0.3 * own) * uWall;
+    if (top < -0.5) {                                                                   // something on the roof
+        vec3 metal = wall * (0.45 + 0.5 * abs(n.x)) + (wall + uColor1 * 0.25) * lampLight(p);
+        float roofY = tallOf(cell);
+        if (top > -1.5) return metal * (0.7 + 0.5 * step(0.5, fract((p.y - roofY) * 40.0 / max(uRoofs.y, 0.2)))) + hazeColor() * 0.08;      // a water tower: a banded tank
+        if (top > -2.5) {                                                               // a sign: rows of lit letters, facing the street
+            float letters = step(0.3, fract(p.z * 22.0 + own * 7.0)) * step(0.2, fract((p.y - roofY) * 14.0 / max(uRoofs.y, 0.2))) * step(0.08, hash(vec2(floor(p.z * 22.0 + own * 7.0), make)));
+            vec3 glow = mix(uColor3, mix(uColor1, uColor2, 0.7) * 1.6, step(0.5, hash(cell + 37.0)));
+            return abs(n.x) > 0.5 ? glow * uNeon * uRoofs.z * (0.12 + 0.88 * letters) : metal * 0.4;
+        }
+        float tip = roofY + 0.36 * uRoofs.y * (0.6 + 0.8 * hash(cell + 59.0));         // an aerial, a steady light at its tip
+        return metal * 0.6 + uColor3 * uRoofs.z * 1.6 * smoothstep(0.03, 0.0, tip - p.y);
+    }
     if (n.y > 0.5) return wall * 0.6;
     float along = abs(n.x) > 0.5 ? p.z : p.x, mid = abs(n.x) > 0.5 ? cell.y + 0.5 : cell.x + 0.5;
     float u = (along - mid) / (0.5 * mix(0.74, 0.96, uBassWide * uWide));          // -1 to 1 across the face
@@ -4134,7 +4312,19 @@ vec3 face(vec3 p, vec3 n, vec2 cell, float top, float far) {
     float blind = step(1.0 - 0.7 * hash(id + cell + 7.0) * step(0.45, hash(id + cell + 8.0)), g.y);
     float room = (0.5 + 0.5 * g.y) * (0.55 + 0.45 * hash(id + 11.0 + cell)) * mix(1.0, 0.4, blind);
     vec3 glass = uColor1 * 0.07 + hazeColor() * 0.16 * (1.0 - g.y) * (0.5 + 0.5 * abs(n.x));     // dark glass holds a little of the street's glow
-    vec3 win = mix(glass, mix(uColor2, uColor3, hash(id + cell + 3.0)) * room * 1.5 * uWindowLight, on);
+    vec3 lamp = mix(uColor2, uColor3, hash(id + cell + 3.0));
+    // (Dec 30, 2026) The windows as the level meter: the floors up to the building's own level are lit in the palette's
+    // bright colour, the floors above it in its cool one, and the floor at the level itself is the bright bar of a meter.
+    // The level is the building's band, so the bar climbs and falls with the music; no more rooms are lit than before.
+    if (uWinMeter.x > 0.5) {
+        float rowH = 1.0 / (uWindows * scale.y), floorY = (id.y + 0.5) * rowH;
+        float lvl = level(mix(bandOf(uOrderA, cell), bandOf(uOrderB, cell), uMorph));
+        float mark = max(tallOf(cell), 0.05) * (uWinMeter.w + (1.0 - uWinMeter.w) * lvl);
+        float under = smoothstep(mark + 0.6 * rowH, mark - 0.6 * rowH, floorY), bar = 1.0 - smoothstep(0.0, 1.1 * rowH, abs(floorY - mark));
+        on = max(on, step(r, 0.9) * bar * step(0.01, uWinMeter.z));                       // the floor at the level is lit almost end to end
+        lamp = mix(mix(uColor1, uColor2, 0.75) * uWinMeter.y, mix(uColor2, uColor3, 0.5 + 0.5 * hash(id + cell + 3.0)), under) * (1.0 + uWinMeter.z * bar);
+    }
+    vec3 win = mix(glass, lamp * room * 1.5 * uWindowLight, on);
     color = mix(color + mix(uColor2, uColor3, 0.5) * 0.22 * uLit * uWindowLight, mix(color, win, pane), sharp);
     // At the street: a shop window, and a sign over it.
     if (p.y < 0.215 && hash(cell + 31.0) < 0.55) {
@@ -4152,11 +4342,171 @@ vec3 face(vec3 p, vec3 n, vec2 cell, float top, float far) {
     return color + uColor3 * uRoof * smoothstep(0.035, 0.0, top - p.y);
 }
 // What a ray sees: a building, or the sky; and the lamps on the way.
+// How far p is from the line from a to b.
+float segTo(vec2 p, vec2 a, vec2 b) { vec2 pa = p - a, ba = b - a; return length(pa - ba * clamp(dot(pa, ba) / max(dot(ba, ba), 1e-6), 0.0, 1.0)); }
+
+vec3 ballSpots(vec3 p, vec3 n);      // (written out further down)
+// One round limb of a dancer, from a to b, r thick. Where p is nearer to it than to the limbs before (or inside it), best
+// becomes: x how far p is from it (under 0: inside), yzw which way its round surface faces there (z toward the viewer).
+void limbTo(vec2 p, vec2 a, vec2 b, float r, inout vec4 best) {
+    vec2 pa = p - a, ba = b - a, off = pa - ba * clamp(dot(pa, ba) / max(dot(ba, ba), 1e-6), 0.0, 1.0);
+    float len = length(off), d = len - r;
+    if (d < best.x || d < 0.0) { float side = min(len / r, 1.0); best = vec4(d, off / max(len, 1e-5) * side, sqrt(1.0 - side * side)); }
+}
+float gCollar, gBelt;       // the dancer in hand: how high its collar and its belt are
+// A dancer, in a frame one dancer tall with the feet at the bottom middle: x how far p is from the body (under 0: inside it),
+// yzw which way the body's surface faces there (Dec 30, 2026: the limbs are round and lit; before, a flat shape).
+// (Every move comes round within the bar, so nothing jumps where the beat count starts again.)
+vec4 dancer(vec2 p, float who) {
+    float beat = uLife.z, h1 = hash(vec2(who, 3.0)), h2 = hash(vec2(who, 7.0)), kind = floor(h2 * 4.0);
+    float b = sin(3.14159 * fract(beat + 0.5 * floor(h1 * 2.0))), dip = 0.05 * b * b;             // down and up, once a beat
+    float sway = 0.055 * sin(3.14159 * beat + h2 * 6.2832);                                        // side to side, every two beats
+    vec2 hip = vec2(sway, 0.50 - dip), neck = vec2(sway * 0.4, 0.79 - dip), head = neck + vec2(sway * 0.3, 0.115);
+    vec2 footL = vec2(-0.09, 0.0), footR = vec2(0.09, 0.0);
+    vec2 kneeL = mix(footL, hip, 0.5) + vec2(-0.03 - dip, 0.0), kneeR = mix(footR, hip, 0.5) + vec2(0.03 + dip, 0.0);
+    // The arms: both up and waving; one up as the other comes down; out wide and rocking; or swinging low.
+    vec2 shL = neck + vec2(-0.075, -0.02), shR = neck + vec2(0.075, -0.02);
+    float a = 3.14159 * beat * (kind < 1.5 ? 1.0 : 0.5) + h1 * 6.2832, sw = sin(a), cw = cos(a);
+    float upL = kind < 0.5 ? 1.0 : kind < 1.5 ? 0.5 + 0.5 * sw : kind < 2.5 ? 0.2 * sw : -0.7, upR = kind < 0.5 ? 1.0 : kind < 1.5 ? 0.5 - 0.5 * sw : kind < 2.5 ? -0.2 * sw : -0.7;
+    float outL = kind < 0.5 ? 0.35 + 0.3 * sw : kind < 1.5 ? 0.5 : kind < 2.5 ? 1.0 : 0.45 + 0.35 * cw, outR = kind < 0.5 ? 0.35 - 0.3 * sw : kind < 1.5 ? 0.5 : kind < 2.5 ? 1.0 : 0.45 - 0.35 * cw;
+    vec2 handL = shL + vec2(-0.2 * outL, 0.22 * upL), handR = shR + vec2(0.2 * outR, 0.22 * upR);
+    vec2 elbL = mix(shL, handL, 0.5) + vec2(-0.05, -0.05 * (1.0 - abs(upL))), elbR = mix(shR, handR, 0.5) + vec2(0.05, -0.05 * (1.0 - abs(upR)));
+    gCollar = neck.y + 0.03; gBelt = hip.y;
+    vec4 best = vec4(1e3, 0.0, 0.0, 1.0);
+    limbTo(p, hip, kneeL, 0.04, best); limbTo(p, kneeL, footL, 0.04, best); limbTo(p, hip, kneeR, 0.04, best); limbTo(p, kneeR, footR, 0.04, best);
+    limbTo(p, hip, neck, 0.075, best); limbTo(p, head, head, 0.075, best);
+    limbTo(p, shL, elbL, 0.03, best); limbTo(p, elbL, handL, 0.03, best); limbTo(p, shR, elbR, 0.03, best); limbTo(p, elbR, handR, 0.03, best);
+    return best;
+}
+
+// A car seen from its end, in a frame where it is two wide and stands on the road. x: how far p is from its body (under 0:
+// inside), y its lamps, z its wheels, w its glass. Its make never stays: low and wide to tall and narrow, square to round;
+// the bass squashes it and it hops in time.
+vec4 car(vec2 p, float who) {
+    float make = 0.5 + 0.5 * sin(uTime * 0.35 + who * 2.4), round_ = mix(0.08, 0.3, 0.5 + 0.5 * sin(uTime * 0.23 + who * 1.3));
+    float squash = 0.12 * uWide, hop = 0.05 * abs(sin(3.14159 * 0.5 * uLife.z + who));
+    vec2 q = vec2(p.x / (1.0 + squash), (p.y - hop) / (1.0 - squash));
+    float bw = mix(1.0, 0.72, make), bh = mix(0.3, 0.46, make), by = 0.22 + bh;
+    float body = length(max(abs(q - vec2(0.0, by)) - vec2(bw, bh) + round_, 0.0)) - round_;
+    float cwide = bw * mix(0.62, 0.9, make), ch = mix(0.2, 0.32, make), cy = by + bh + ch * 0.8;
+    float cab = length(max(abs(q - vec2(0.0, cy)) - vec2(cwide, ch) + round_, 0.0)) - round_;
+    float glass = smoothstep(0.03, -0.03, length(max(abs(q - vec2(0.0, cy + 0.03)) - vec2(cwide - 0.16, ch - 0.13), 0.0)) - 0.05);
+    float lamps = smoothstep(0.2, 0.1, length(vec2(abs(q.x) - bw * 0.7, (q.y - by) * 1.7)));
+    lamps = max(lamps, 0.6 * uLifeSolid.x * smoothstep(0.07, 0.03, abs(q.y - by)) * step(abs(q.x), bw * 0.86));      // a bar of light across, between the lamps
+    float wheels = step(abs(abs(p.x) - bw * 0.76), 0.17) * step(0.0, p.y) * step(p.y, 0.3);
+    return vec4(min(body, cab), lamps, wheels, glass);
+}
+
+// The street's life: the dancers on the pavements and the cars in the road, the far ones first. It returns their light and
+// how much of the line of sight they cover; near: how far off the nearest of them is.
+vec4 life(vec3 ro, vec3 rd, float far, out float near) {
+    near = 1e3; vec4 sum = vec4(0.0);
+    if (rd.z < 1e-3 || uLife.x + uLife.y <= 0.0) return sum;
+    float z0 = floor(ro.z), gap = 2.5;
+    for (int i = 6 + ZERO; i >= 0; i--) {
+        for (int s = ZERO; s < 2; s++) {
+            float side = s == 0 ? -1.0 : 1.0;
+            // A dancer: one on each pavement in every block, none where a cross street opens.
+            float block = z0 + float(i), who = hash(vec2(block, side)) * 97.0;
+            float t = (block + 0.2 + 0.6 * hash(vec2(block, side + 5.0)) - ro.z) / rd.z;
+            if (uLife.x > 0.0 && t > 0.02 && t < far && mod(block, uCross) > 0.5) {
+                vec3 p = ro + rd * t; vec2 f = vec2(p.x - side * (0.87 + 0.07 * hash(vec2(block, side + 9.0))), p.y) / uLifeLook.x;
+                if (abs(f.x) < 0.6 && f.y > -0.03 && f.y < 1.3) {
+                    vec4 body = dancer(f, who); float d = body.x, cover = smoothstep(0.012, -0.012, d) * uLife.x, pick = hash(vec2(who, 1.0));
+                    vec3 tint = pick < 0.34 ? uColor1 : pick < 0.67 ? uColor2 : uColor3;
+                    vec3 lit = lampLight(p), c = ((tint * 0.7 + 0.06) * (0.55 + lit) + tint * 0.6 * smoothstep(-0.05, 0.0, d)) * uLifeLook.z;      // lit by the lamps, with a bright edge
+                    if (uLifeSolid.x > 0.5) {
+                        // A solid body (Dec 30, 2026): skin above the collar, the top in the dancer's colour, dark trousers; round limbs lit from
+                        // above, darker where they turn away, a rim of light against the dark, and the mirror ball's spots on them.
+                        vec3 cloth = f.y > gCollar ? vec3(0.62, 0.47, 0.4) * (0.5 + 0.5 * tint) : f.y < gBelt ? tint * 0.2 + uColor0 * 0.12 + 0.02 : tint * 0.62 + 0.05;
+                        float rim = 1.0 - body.w;
+                        c = (cloth * (0.3 + (0.5 + 0.5 * body.z) * (0.45 + lit)) * (0.5 + 0.5 * body.w) + rim * rim * (tint * 0.45 + lampColor() * 0.3) + ballSpots(p, vec3(body.y, body.z, -body.w))) * uLifeLook.z;
+                    }
+                    c = mix(hazeColor(), c, exp(-t / uReach));
+                    sum = vec4(mix(sum.rgb, c, cover), mix(sum.a, 1.0, cover)); if (cover > 0.5) near = min(near, t);
+                }
+            }
+            // A car: the left lane comes toward the camera, the right lane goes its way, slower than the camera.
+            float shift = side < 0.0 ? -uLife.w : 0.35 * uLife.w, n = floor((ro.z - shift) / gap) + float(i), whoCar = hash(vec2(n, side * 3.0)) * 61.0;
+            t = (n * gap + shift - ro.z) / rd.z;
+            if (uLife.y > 0.0 && t > 0.02 && t < far) {
+                vec3 p = ro + rd * t; vec2 f = vec2(p.x - side * 0.37, p.y) / (0.1 * uLifeLook.y);
+                if (abs(f.x) < 1.9 && f.y > -0.05 && f.y < 2.4) {
+                    vec4 k = car(f, whoCar); float pick = hash(vec2(whoCar, 2.0));
+                    vec3 tint = pick < 0.34 ? uColor1 : pick < 0.67 ? uColor2 : uColor3, lampTint = side < 0.0 ? vec3(1.0, 0.93, 0.8) : vec3(1.0, 0.1, 0.06);
+                    float bodyOn = smoothstep(0.03, -0.03, k.x), cover = max(bodyOn, k.z) * uLife.y, fog = exp(-t / uReach);
+                    vec3 paint = (tint * 0.5 + 0.04) * (0.35 + lampLight(p)) * (0.75 + 0.5 * smoothstep(0.6, 1.6, f.y)) * uLifeLook.z;
+                    vec3 c = mix(mix(paint, uColor0 * 0.25 + 0.02, k.w * bodyOn), vec3(0.012), k.z * (1.0 - bodyOn));
+                    c += tint * 0.7 * uLifeLook.z * smoothstep(0.06, 0.0, abs(k.x)) * step(f.y, 0.5);           // a line of light under its sill
+                    if (uLifeSolid.x > 0.5) {
+                        // A solid body (Dec 30, 2026): glossy paint that turns away toward its edges, lit from above, with the dim sky in it and
+                        // a streak of the street lamps along its shoulders; dark glass, lighter toward the roof; the mirror ball's spots on it.
+                        vec2 away = normalize(vec2(f.x, (f.y - 0.8) * 1.4) + 1e-4); float turn = smoothstep(-0.3, 0.0, k.x), up = away.y * turn;
+                        vec3 lit = lampLight(p), gloss = (lampColor() * 0.5 + tint * 0.3) * pow(clamp(up, 0.0, 1.0), 5.0);
+                        paint = ((tint * 0.5 + 0.04) * (0.22 + (0.5 + 0.5 * up) * (0.45 + lit)) * (1.0 - 0.45 * turn * (1.0 - max(up, 0.0))) + hazeColor() * 0.25 * turn + gloss + ballSpots(p, vec3(away * turn, turn - 1.0))) * uLifeLook.z;
+                        vec3 glass = (uColor0 * 0.06 + 0.012 + hazeColor() * (0.2 + 0.45 * smoothstep(1.0, 2.0, f.y))) * uLifeLook.z;
+                        c = mix(mix(paint, glass, k.w * bodyOn), vec3(0.012), k.z * (1.0 - bodyOn));
+                        c += tint * 0.7 * uLifeLook.z * smoothstep(0.06, 0.0, abs(k.x)) * step(f.y, 0.5);
+                    }
+                    c = mix(c, lampTint * uLifeLook.w, k.y * bodyOn);
+                    c = mix(hazeColor(), c, fog);
+                    sum = vec4(mix(sum.rgb, c, cover), mix(sum.a, 1.0, cover)); if (cover > 0.5) near = min(near, t);
+                    // Its lamps' glow, round each of them (added light, so it lies over what is behind too).
+                    vec2 lampAt = vec2(abs(f.x) - 0.7 * mix(1.0, 0.72, 0.5 + 0.5 * sin(uTime * 0.35 + whoCar * 2.4)), (f.y - 0.6) * 1.2);
+                    sum.rgb += lampTint * uLifeLook.w * 0.22 * exp(-dot(lampAt, lampAt) * 3.0) * fog * uLife.y;
+                }
+            }
+        }
+    }
+    return sum;
+}
+
+// The mirror ball's spots (Dec 30, 2026; the crystal cast per scene: in Skyline it is a mirror ball hung over the street).
+// Each facet of the ball throws a spot of light out along its own line; the spots lie on whatever faces the ball and go
+// round with it as it turns. Their light never changes with the music: the turning is the motion.
+vec3 ballSpots(vec3 p, vec3 n) {
+    if (uBall.x <= 0.0) return vec3(0.0);
+    vec3 d = p - gGem; float len = max(length(d), 1e-3); d /= len;
+    float lat = asin(clamp(d.y, -1.0, 1.0)), rows = uBall.z * 0.5, row = floor(lat / 3.14159 * rows + 0.5);
+    float around = max(floor(uBall.z * cos(row / rows * 3.14159) + 0.5), 1.0);                // fewer facets round the ball toward its poles
+    float g = (atan(d.x, d.z) + uBall.y + row * 0.37) / 6.28318 * around, col = mod(floor(g), around);
+    vec2 f = vec2((fract(g) - 0.5) * 6.28318 / around * cos(lat), lat - row / rows * 3.14159) * rows / 3.14159;      // in facets, from the spot's middle
+    float spot = smoothstep(uBall.w, uBall.w * 0.45, length(f)) * step(0.35, hash(vec2(col, row) + 11.0));
+    vec3 tint = mix(vec3(1.0, 0.97, 0.9), mix(uColor2, uColor3, hash(vec2(col, row) + 3.0)), 0.55);
+    return tint * spot * uBall.x * smoothstep(0.0, 0.35, dot(n, -d)) / (1.0 + 0.3 * len * len);
+}
+
+// What the street's life does to the road at p: x how much darker the road is under a body, yzw the light the cars lay on
+// it (the pools of their lamps, ahead of the ones that come and behind the ones that go, and the glow under their sills).
+vec4 lifeOnRoad(vec3 p) {
+    if (uLifeSolid.x <= 0.5) return vec4(0.0);
+    float shade = 0.0, gap = 2.5, size = 0.1 * uLifeLook.y; vec3 light = vec3(0.0);
+    for (int s = ZERO; s < 2; s++) {
+        float side = s == 0 ? -1.0 : 1.0, block = floor(p.z);
+        if (uLife.x > 0.0 && mod(block, uCross) > 0.5) {
+            vec2 at = vec2(side * (0.87 + 0.07 * hash(vec2(block, side + 9.0))), block + 0.2 + 0.6 * hash(vec2(block, side + 5.0)));
+            shade = max(shade, uLife.x * smoothstep(0.34, 0.06, length((p.xz - at) / uLifeLook.x * vec2(1.0, 1.5))));
+        }
+        if (uLife.y > 0.0) {
+            float shift = side < 0.0 ? -uLife.w : 0.35 * uLife.w, nth = floor((p.z - shift) / gap + 0.5), whoCar = hash(vec2(nth, side * 3.0)) * 61.0;
+            float make = 0.5 + 0.5 * sin(uTime * 0.35 + whoCar * 2.4), bw = mix(1.0, 0.72, make) * (1.0 + 0.12 * uWide), bl = mix(2.3, 1.75, make);
+            vec2 f = vec2(p.x - side * 0.37, p.z - nth * gap - shift) / size;
+            float under = max(abs(f.x) / bw, abs(f.y) / bl), ahead = -bl - f.y, pick = hash(vec2(whoCar, 2.0));
+            vec3 tint = pick < 0.34 ? uColor1 : pick < 0.67 ? uColor2 : uColor3;
+            shade = max(shade, uLife.y * smoothstep(1.2, 0.75, under));
+            light += tint * 0.22 * uLife.y * smoothstep(1.7, 1.05, under) * smoothstep(0.8, 1.05, under);
+            float wide = f.x / (0.8 + 0.22 * max(ahead, 0.0)), pool = smoothstep(0.0, 0.5, ahead) * exp(-ahead * (side < 0.0 ? 0.5 : 1.5)) * exp(-wide * wide);
+            light += (side < 0.0 ? vec3(1.0, 0.93, 0.8) * 0.3 : vec3(1.0, 0.1, 0.06) * 0.16) * uLifeLook.w * pool * uLife.y;
+        }
+    }
+    return vec4(shade * uLifeSolid.z, light * uLifeSolid.w);
+}
+
 vec3 see(vec3 ro, vec3 rd, int steps, out float far) {
     vec3 n; vec2 cell; float top;
     far = trace(ro, rd, steps, n, cell, top);
     if (far < 0.0) { far = 1e3; return skyAt(rd); }
-    vec3 color = face(ro + rd * far, n, cell, top, far);
+    vec3 color = face(ro + rd * far, n, cell, top, far) + ballSpots(ro + rd * far, n);
     return mix(skyAt(vec3(rd.x, 0.02, rd.z)), color, exp(-far / uReach));
 }
 
@@ -4166,13 +4516,19 @@ vec4 crystalOnly(vec2 uv) {
     vec4 c = texture(uCrystal, uv);
     return vec4(max(c.rgb - texture(uPicture, uv).rgb * uPhotoDim * (1.0 - c.a), 0.0) * smoothstep(0.0, 0.25, c.a), c.a);
 }
+// The same for the wet road's mirror image, read at one fixed sharpness: the usual reading works out its sharpness from the
+// neighbouring pixels, and inside an 'if' that makes Windows drivers work out both sides of every 'if' round it, for every pixel.
+vec4 crystalMirrored(vec2 uv) {
+    vec4 c = textureLod(uCrystal, uv, 0.0);
+    return vec4(max(c.rgb - textureLod(uPicture, uv, 0.0).rgb * uPhotoDim * (1.0 - c.a), 0.0) * smoothstep(0.0, 0.25, c.a), c.a);
+}
 void main() {
     float aspect = uRes.x / uRes.y;
     vec2 q = (vUV - 0.5) * vec2(aspect, 1.0);
     // The camera: low over the street, moving down it, drifting from side to side and looking about a little.
-    vec3 ro = vec3(uSway * sin(uTime * 0.23), uEye + 0.015 * sin(uTime * 0.7), uTravel);
+    vec3 ro = vec3(uCam.x + uSway * sin(uTime * 0.23), uEye + 0.015 * sin(uTime * 0.7), uTravel);
     vec3 rd = normalize(vec3(q.x, q.y + uLook, uLensLong));
-    float yaw = 0.14 * sin(uTime * 0.17), cy = cos(yaw), sy = sin(yaw);
+    float yaw = uCam.y + 0.14 * sin(uTime * 0.17), cy = cos(yaw), sy = sin(yaw);
     rd = vec3(rd.x * cy + rd.z * sy, rd.y, rd.z * cy - rd.x * sy);
     rd.xz += 1e-4; rd.y += 1e-5;
     // The crystal hangs in the street ahead (Dec 28, 2026, the owner: "the more I watch the scenes the less I like the crystals
@@ -4181,6 +4537,7 @@ void main() {
     vec3 gemSeen = vec3(toGem.x * cy - toGem.z * sy, toGem.y, toGem.z * cy + toGem.x * sy);                 // in the camera's own frame
     vec2 gemAt = gemSeen.xy / max(gemSeen.z, 0.1) * uLensLong - vec2(0.0, uLook);                           // where it is in the picture, heights from the middle
     float gemSize = uGem.w / max(gemSeen.z, 0.1) * uLensLong / 0.27;                                        // its own picture's scale (there it is 0.27 heights in radius)
+    gGem = gem;
     float far;
     vec3 color = see(ro, rd, 56, far);
     float ground = rd.y < 0.0 ? -ro.y / rd.y : 1e3;
@@ -4196,11 +4553,13 @@ void main() {
         float away;
         vec3 back = reflect(rd, up), mirror = see(p + vec3(0.0, 1e-3, 0.0), back, 28, away);
         mirror += lampGlow(p + vec3(0.0, 1e-3, 0.0), back, away) * 0.8;
+        float aliveNear; vec4 aliveBelow = life(p + vec3(0.0, 1e-3, 0.0), back, away, aliveNear);      // the street's life, mirrored
+        mirror = mirror * (1.0 - aliveBelow.a) + aliveBelow.rgb; away = min(away, aliveNear);
         if (uGem.x > 0.0 && back.z > 1e-3) {
             // The wet road mirrors the crystal too, where no building stands between.
             float reach = (gem.z - p.z) / back.z;
             vec2 muv = 0.5 + ((p + back * reach).xy - gem.xy) / max(uGem.w, 1e-3) * 0.27 / vec2(aspect, 1.0);
-            vec4 image = crystalOnly(muv) * step(abs(muv.x - 0.5), 0.5) * step(abs(muv.y - 0.5), 0.5) * step(0.0, reach) * step(reach, away);
+            vec4 image = crystalMirrored(muv) * step(abs(muv.x - 0.5), 0.5) * step(abs(muv.y - 0.5), 0.5) * step(0.0, reach) * step(reach, away);
             mirror = mix(mirror, image.rgb, min(image.a * uGem.x * uGemLight.x, 1.0));
         }
         float cross_ = step(mod(floor(p.z), uCross), 0.5), z = fract(p.z);
@@ -4211,10 +4570,15 @@ void main() {
         vec3 road = uColor0 * uWall * 0.35 * (0.8 + 0.4 * vnoise(p.xz * 34.0) * near) * mix(1.0, 1.9 * (0.85 + 0.15 * step(0.06, fract(p.z * 7.0))), walk);
         road += (uColor1 * 0.5 + uColor0) * lampLight(p) * mix(1.0, 0.5, wet);
         road += (uColor2 * 0.6 + uColor3 * 0.4) * uGemLight.y * uGem.x * exp(-dot(p.xz - gem.xz, p.xz - gem.xz) / 1.6);      // the crystal's light on the road under it
+        road += ballSpots(p, vec3(0.0, 1.0, 0.0)) * 0.8;                                                                    // and the mirror ball's spots
+        vec4 onRoad = lifeOnRoad(p); road = road * (1.0 - onRoad.x) + onRoad.yzw * mix(1.0, 0.6, wet);                    // darker under the dancers and cars; the cars' lamps on the road
         color = road + mirror * uMirror * (0.35 + 0.65 * glance) * mix(0.42, 1.0, wet) * mix(1.0, 0.45, walk) + uColor3 * 0.5 * marks * (1.0 - 0.5 * wet);
         color = mix(skyAt(vec3(rd.x, 0.02, rd.z)), color, exp(-ground / uReach));
         far = ground;
     }
+    // The street's life, in front of whatever is behind it.
+    float lifeNear; vec4 alive = life(ro, rd, far, lifeNear);
+    color = color * (1.0 - alive.a) + alive.rgb; far = min(far, lifeNear);
     color += lampGlow(ro, rd, far);
     // In its place in the street; whatever stands nearer than it is in front of it. A drop brings its picture back to fill the
     // frame (uGem.x falls to 0 as it breaks), so the pieces fly out past the camera.
@@ -4668,6 +5032,10 @@ uniform sampler2D sIn3;
 //   - lift: black is never quite black, as on film
 //   - halo: a second, much wider glow, the bloom of a bright light in haze
 // It follows the picture: the music never drives it, and the grain adds no light on average.
+// Dec 29, 2026 (the owner: "the crystal breaking drop needs a lot more work, it's just falling behind visually"): a drop's
+// energy, in every scene. As the crystal breaks a shock ring runs out from it and bends the whole picture as it passes,
+// the picture is pushed in a little toward it and eases back, sparks are thrown out with the pieces, and a heart of light
+// stays where the crystal was until the pieces come home, so the middle is never empty. All of it is 0 when no drop is on.
 // Input 0: the finished picture. Input 1: its bright parts, blurred (finish_glow.glsl, then blur).
 // Input 2: the whole picture, out of focus. Input 3: the bright parts, blurred much wider.
 uniform float uContrast;   // 0: as drawn; 1: darks pushed down and brights up along a smooth S, black, mid grey and white staying put
@@ -4684,13 +5052,23 @@ uniform float uLift;       // how far black is lifted
 uniform float uEdge;       // how much darker the corners are, 0 to 1
 uniform float uEdgeFrom;   // where the darkening starts, 0 (the middle) to 1 (the corner)
 uniform float uGrain;      // how strong the grain is
+uniform vec4 uStyle;       // the stylised filters, each 0 (off) to 1: x poster, y dots, z lines, w two colours
+uniform vec3 uDuoA;        // two colours: the palette's colour for the darks
+uniform vec3 uDuoB;        // and the one for the brights
+uniform float uSmooth;     // edge smoothing: how much of the staircase along hard edges is taken out, 0 (off) to 1
+uniform sampler2D sName;   // the name or logo to lay over the picture, on a clear background (alpha marks the letters)
+uniform vec4 uName;        // x how much of it shows (0: none), y how much the bass grows it, z how far its colours part at the letters' edges (picture heights), w how dark the shade round it is
 uniform float uAlive;      // the living layer: how far the picture's patches creep, in picture heights (0: off)
 uniform float uAliveAt;    // its clock, in steps
 uniform vec2 uAliveCell;   // the size of the patches that creep on their own, in picture heights, and of the finer ones under them
 uniform vec4 uAliveCalm;   // where the crystal stands (x, y, 0 to 1), how much calmer the picture is there, and how far round it (picture heights)
 uniform vec4 uPulseGo;     // the bass swell on its way out from the crystal: at the crystal, and three places further out, each a moment later and softer
+uniform float uWarp;        // the Warp slider above x1: how far a wide, slow bend carries the picture (picture heights; 0: none)
 uniform vec2 uBeat;        // the beat: how far each patch kicks its own way on the beat now, and how far it leans to its side (one side a beat, the other the next), both picture heights
 uniform vec4 uPulse;       // the pulse: how far the bass swells the picture out from the crystal now, how high the slow roll is (both picture heights), the roll's clock in turns, its length (picture heights)
+uniform vec4 uDrop;        // a drop's energy: x how far its shock ring has run from the crystal (picture heights), y how far the ring pushes the picture now (picture heights), z how much of the heart of light shows where the crystal was (0 to 1), w how far the whole picture is pushed in toward the crystal (0.03: 3 in a hundred)
+uniform vec4 uDropSparks;  // its sparks: x seconds since they were thrown, y how long they live (0: none), z how far the farthest fly (picture heights), w this drop's own number
+uniform vec4 uDropTint;    // the light's colour, and (w) how bright the sparks are
 uniform float uTime;
 
 const vec3 LUMA = vec3(0.2126, 0.7152, 0.0722);
@@ -4703,7 +5081,8 @@ float grainAt(vec2 p) {
 
 // The living layer (the owner, Dec 28, 2026: "make the whole scene alive. for every scene"). The picture is laid
 // out in soft patches, and each creeps a little way along a path of its own, a step and a rest at its own
-// pace, as the Doodle eye's small drawings do, so nothing in a scene stands quite still. It only moves the
+// pace, as the Doodle eye's small drawings do, so nothing in a scene stands quite still; and it has a pulse
+// (in main: the bass swells it out from the crystal, and a slow roll travels out through it). It only moves the
 // picture: no light is added or taken. (Paces and turns are whole eighths and sixteenths, so the clock can
 // start again at 4096 without a jump.)
 vec2 creepOf(vec2 cell, float clock) {
@@ -4735,13 +5114,36 @@ vec2 kick(vec2 p, float size, float turn) {
                mix(kickOf(i + vec2(0.0, 1.0), turn), kickOf(i + vec2(1.0, 1.0), turn), f.x), f.y);
 }
 
+// Edge smoothing (Dec 30, 2026; the owner: the graphics "look like early 2010 graphics"). The scenes are drawn one colour to a
+// pixel, so every hard edge (a roof line, a block's side, the crystal's outline) came out as a staircase. Where the picture
+// changes sharply this reads it again along the edge and gives back how far the pixel should move toward that blend; flat
+// and soft parts are left as they are. (The well-known fast approximate method, FXAA, in its short form.)
+vec3 edgeFix(vec2 uv) {
+    vec2 px = 1.0 / vec2(textureSize(sIn0, 0));
+    vec3 m = texture(sIn0, uv).rgb;
+    float lm = dot(m, LUMA);
+    float lnw = dot(texture(sIn0, uv + vec2(-0.5, -0.5) * px).rgb, LUMA), lne = dot(texture(sIn0, uv + vec2(0.5, -0.5) * px).rgb, LUMA);
+    float lsw = dot(texture(sIn0, uv + vec2(-0.5, 0.5) * px).rgb, LUMA), lse = dot(texture(sIn0, uv + vec2(0.5, 0.5) * px).rgb, LUMA);
+    float lo = min(lm, min(min(lnw, lne), min(lsw, lse))), hi = max(lm, max(max(lnw, lne), max(lsw, lse)));
+    if (hi - lo < max(0.04, hi * 0.125)) return vec3(0.0);
+    vec2 dir = vec2((lsw + lse) - (lnw + lne), (lnw + lsw) - (lne + lse));
+    float least = max((lnw + lne + lsw + lse) * 0.03125, 0.0078125);
+    dir = clamp(dir / (min(abs(dir.x), abs(dir.y)) + least), -8.0, 8.0) * px;
+    vec3 a = 0.5 * (texture(sIn0, uv - dir / 6.0).rgb + texture(sIn0, uv + dir / 6.0).rgb);
+    vec3 b = 0.5 * a + 0.25 * (texture(sIn0, uv - dir * 0.5).rgb + texture(sIn0, uv + dir * 0.5).rgb);
+    float lb = dot(b, LUMA);
+    return (lb < lo || lb > hi ? a : b) - m;
+}
+
 void main() {
     float aspect = uRes.x / uRes.y;
     vec2 at = vUV;
-    if (uAlive > 0.0 || uPulseGo.x + uPulseGo.w + uPulse.y > 0.0 || abs(uBeat.x) + abs(uBeat.y) > 0.0) {
+    if (uWarp > 0.0 || uAlive > 0.0 || uPulseGo.x + uPulseGo.w + uPulse.y > 0.0 || abs(uBeat.x) + abs(uBeat.y) > 0.0) {
         vec2 p = vUV * vec2(aspect, 1.0), d = (crawl(p, uAliveCell.x, uAliveAt) + 0.5 * crawl(p + 7.3, uAliveCell.y, uAliveAt * 1.25)) * uAlive;
         // The beat: every patch kicks its own way and comes back, and leans to its own side, one side a beat.
         d += kick(p + 3.1, uAliveCell.x * 1.3, 0.0) * uBeat.x + kick(p + 3.1, uAliveCell.x * 1.3, 0.25) * uBeat.y;
+        // (Dec 31, 2026) The Warp slider turned up: patches over half the picture's height wide drift slowly, so shapes bend and stay whole.
+        if (uWarp > 0.0) d += crawl(p + 1.9, 0.6, uAliveAt * 0.5) * uWarp;
         vec2 off = p - uAliveCalm.xy * vec2(aspect, 1.0);
         // The pulse, a live energy out of the crystal: the bass swells the whole picture outward from it (most
         // a little way out, easing off toward the edges), and a long slow roll leaves it and travels out through the
@@ -4755,11 +5157,22 @@ void main() {
         d -= away * (swell * (r / 0.6) * exp(1.0 - r / 0.6) + uPulse.y * sin(6.28319 * (r / max(uPulse.w, 1e-3) - uPulse.z)) * smoothstep(0.05, 0.35, r));
         at += d * (1.0 - uAliveCalm.z * (1.0 - smoothstep(0.7 * uAliveCalm.w, 1.5 * uAliveCalm.w, r))) / vec2(aspect, 1.0);
     }
+    // A drop: the shock ring pushes the picture outward where it passes, and the whole picture is pushed in toward the crystal.
+    vec2 dropOff = (vUV - uAliveCalm.xy) * vec2(aspect, 1.0), dropDir = vec2(0.0), shockPart = vec2(0.0);
+    float dropR = length(dropOff);
+    if (uDrop.y > 0.0 || uDrop.w > 0.0) {
+        dropDir = dropOff / max(dropR, 1e-3);
+        float ring = (dropR - uDrop.x) / 0.08, shock = exp(-ring * ring) * smoothstep(0.0, 0.06, dropR);
+        at -= dropDir * (uDrop.y * shock) / vec2(aspect, 1.0);
+        at = uAliveCalm.xy + (at - uAliveCalm.xy) * (1.0 - uDrop.w);
+        shockPart = dropDir * (uDrop.y * 0.3 * shock) / vec2(aspect, 1.0);      // its edge parts the colours, as glass does
+    }
     vec2 out2 = (vUV - 0.5) * vec2(aspect, 1.0);
     float far = length(out2) / length(vec2(aspect, 1.0) * 0.5);
     // The lens: red and blue part toward the corners, and the corners go out of focus.
-    vec2 part = (vUV - 0.5) * uFringe * far * far;
+    vec2 part = (vUV - 0.5) * uFringe * far * far + shockPart;
     vec3 sharp = vec3(texture(sIn0, at + part).r, texture(sIn0, at).g, texture(sIn0, at - part).b);
+    if (uSmooth > 0.0) sharp += edgeFix(at) * uSmooth;
     vec3 c = clamp(mix(sharp, texture(sIn2, at).rgb, uSoft * smoothstep(uSoftFrom, 1.0, far)), 0.0, 1.0);
     // The film: contrast, then the brightest colours wash toward white, then colour strength.
     c = mix(c, c * c * (3.0 - 2.0 * c), uContrast);
@@ -4774,8 +5187,74 @@ void main() {
     // Light spilling round the bright parts: a tight glow and a wide halo, added the way light adds.
     vec3 glow = texture(sIn1, vUV).rgb * uGlow + texture(sIn3, vUV).rgb * uHalo;
     c = 1.0 - (1.0 - clamp(c, 0.0, 1.0)) * (1.0 - min(glow, vec3(1.0)));
+    // A drop's light: the heart where the crystal was, and the sparks.
+    float sparkAge = uDropSparks.x, sparkLife = uDropSparks.y;
+    bool sparks = sparkLife > 0.0 && sparkAge >= 0.0 && sparkAge < sparkLife && uDropTint.w > 0.0;
+    if (uDrop.z > 0.0 || sparks) {
+        float around = atan(dropOff.y, dropOff.x);
+        vec3 light = vec3(0.0);
+        if (uDrop.z > 0.0) {
+            // A small bright core, a soft halo and slow turning rays, which reach far for a moment as it breaks.
+            float burst = sparkLife > 0.0 && sparkAge >= 0.0 ? exp(-sparkAge * 2.2) : 0.0;
+            float rays = 0.6 * pow(0.5 + 0.5 * sin(around * 7.0 + uTime * 0.35), 3.0) + 0.4 * pow(0.5 + 0.5 * sin(around * 13.0 - uTime * 0.23 + 1.7), 5.0);
+            float heart = 0.9 * exp(-dropR * dropR / 0.0012) + 0.35 * exp(-dropR / 0.07)
+                        + 0.3 * rays * exp(-dropR / (0.16 + 0.45 * burst)) * smoothstep(0.0, 0.05, dropR);
+            light += mix(uDropTint.rgb, vec3(1.0), 0.55 * exp(-dropR / 0.03)) * heart * uDrop.z;
+        }
+        if (sparks) {
+            // Two sparks for each of 46 directions: each flies straight out, quick at first and slowing, a streak that
+            // shortens to a point, and twinkles until it fades.
+            vec2 dir = dropOff / max(dropR, 1e-3), side = vec2(-dir.y, dir.x);
+            float cells = 46.0, cell = floor(around / 6.28319 * cells), fade = 1.0 - smoothstep(0.5 * sparkLife, sparkLife, sparkAge);
+            for (int k = 0; k < 2; k++) {
+                float id = cell + 100.0 * float(k) + uDropSparks.w * 17.0;
+                float h1 = fract(sin(id * 12.9898) * 43758.5453), h2 = fract(sin(id * 78.233 + 1.3) * 24634.6345), h3 = fract(sin(id * 39.425 + 2.9) * 35312.1173);
+                float a = (cell + 0.25 + 0.5 * h1) / cells * 6.28319, speed = 0.3 + 0.7 * h2;
+                float dist = uDropSparks.z * speed * (1.0 - exp(-sparkAge * (1.5 + 1.5 * h3)));
+                vec2 rel = dropOff - vec2(cos(a), sin(a)) * dist;
+                float along = dot(rel, dir), across = dot(rel, side);
+                float len = 0.0035 + 0.06 * speed * exp(-sparkAge * 3.5), wide = 0.0026 + 0.0018 * h3;
+                float spark = exp(-along * along / (len * len) - across * across / (wide * wide));
+                float twinkle = 0.55 + 0.45 * sin(uTime * (9.0 + 14.0 * h1) + h2 * 40.0);
+                light += mix(uDropTint.rgb, vec3(1.0), 0.5) * spark * twinkle * fade * (0.45 + 0.8 * h3) * uDropTint.w;
+            }
+        }
+        c = 1.0 - (1.0 - clamp(c, 0.0, 1.0)) * (1.0 - min(light, vec3(1.0)));
+    }
+    // (Dec 31, 2026, the owner: the filters are "underwhelming") Four filters that change what the picture is made of, not only
+    // its grade. Each is a pattern that stands still on the screen, so none of them adds a change of brightness in time.
+    if (uStyle.x + uStyle.y + uStyle.z + uStyle.w > 0.0) {
+        c = clamp(c, 0.0, 1.0);
+        float light = dot(c, LUMA);
+        // Two colours: the darks take one colour of the palette, the brights the other, and only the very brightest go to white.
+        vec3 two = mix(uDuoA * 0.22, uDuoB, smoothstep(0.0, 0.8, light));
+        c = mix(c, mix(two, vec3(1.0), 0.6 * smoothstep(0.8, 1.0, light)), uStyle.w);
+        // Poster: each colour falls into five flat steps; the edge between two steps is a little soft, so it does not crawl.
+        vec3 steps = c * 5.0;
+        c = mix(c, (floor(steps) + smoothstep(0.35, 0.65, fract(steps))) / 5.0, uStyle.x);
+        // Dots: the picture printed in dots on a slanted grid, 135 to the picture's height. A dot is as big as its place is
+        // bright and has the place's colour at one strength, so the picture is as bright as before, seen from a step back.
+        vec2 cell = mat2(0.7071, -0.7071, 0.7071, 0.7071) * gl_FragCoord.xy * (135.0 / uRes.y);
+        float size = 0.7 * sqrt(dot(c, LUMA)), ink = 1.0 - smoothstep(size - 0.07, size + 0.07, length(fract(cell) - 0.5));
+        c = mix(c, min(c / max(dot(c, LUMA), 0.04), vec3(3.0)) * 0.65 * ink, uStyle.y);
+        // Lines: the dark rows of an old screen, 270 to the picture's height.
+        c *= 1.0 - uStyle.z * 0.5 * (0.5 + 0.5 * cos(6.2832 * gl_FragCoord.y * (270.0 / uRes.y)));
+    }
     c = c * (1.0 - uLift) + uLift * vec3(0.85, 0.95, 1.2);
     c *= 1.0 - uEdge * smoothstep(uEdgeFrom, 1.0, far);
+    if (uName.x > 0.0) {
+        // The name or logo, over the finished picture (Dec 30, 2026; the owner: "I don't think the logo/name are working correctly").
+        // It used to be laid into the photo, which most scenes never show plainly, so it could not be read. Here it lies over
+        // every scene: bright letters with a soft shade round them, their colours parting a little at the edges as if seen
+        // through the crystal. The bass grows it a touch (motion); its brightness only follows its slow fade in and out.
+        vec2 nuv = (vUV - 0.5) / (1.0 + uName.y) + 0.5, wide = vec2(uRes.y / uRes.x, 1.0);
+        vec4 mid = textureLod(sName, nuv, 0.0), left = textureLod(sName, nuv - vec2(uName.z, 0.0) * wide, 0.0), right = textureLod(sName, nuv + vec2(uName.z, 0.0) * wide, 0.0);
+        float shade = mid.a;
+        for (int k = 0; k < 8; k++) { float a = float(k) * 0.7854; shade += textureLod(sName, nuv + vec2(cos(a), sin(a)) * wide * (k % 2 == 0 ? 0.012 : 0.024), 0.0).a; }
+        float inside = step(0.0, nuv.x) * step(nuv.x, 1.0) * step(0.0, nuv.y) * step(nuv.y, 1.0) * uName.x;
+        c *= 1.0 - uName.w * inside * min(shade / 5.0, 1.0);
+        c = mix(c, vec3(left.r, mid.g, right.b), vec3(left.a, mid.a, right.a) * inside);
+    }
     // Grain changes 24 times a second, like film, and is weaker in the bright parts.
     float tick = floor(uTime * 24.0);
     float n = grainAt(gl_FragCoord.xy + vec2(tick * 37.0, tick * 17.0)) - 0.5;
@@ -5194,7 +5673,15 @@ uniform float uMorphTurn;   // how far the points wind round, in radians, half w
 uniform float uLoose;       // how far the points fly loose mid-change, in ball radii
 out float vBright;
 out vec3 vTint;
-float hash(float n) { return fract(sin(n * 127.1 + 311.7) * 43758.5453); }
+// A number of chance, 0 to 1, from one number. Whole-number arithmetic (Dec 30, 2026), which every graphics chip does exactly.
+// Before, it was the sine of n times 127: for the ball's later points that is a number in the tens of millions, where a chip
+// rounds the sine off, so past point 150,000 or so every point got the same two or three numbers (measured: 1 to 3 values
+// where there should be hundreds) and they twinkled, thinned out and flew loose as one. (n is never negative here.)
+float hash(float n) {
+    uint v = uint(abs(n) * 100.0 + 0.5) * 1597334677u;
+    v ^= v >> 16u; v *= 2246822519u; v ^= v >> 13u; v *= 3266489917u; v ^= v >> 16u;
+    return float(v >> 8u) * (1.0 / 16777216.0);
+}
 float hash3(vec3 p) { return fract(sin(dot(p, vec3(127.1, 311.7, 74.7))) * 43758.5453); }
 float noise3(vec3 p) {
     vec3 i = floor(p), f = fract(p);
@@ -5893,13 +6380,48 @@ float country(float kind, vec2 u, vec2 w, vec2 q, float rough) {
     float inside = 1.0 - smoothstep(block ? 0.86 : 0.5, block ? 0.94 : 1.0, away);
     return form(kind, w, q, rough) * mix(1.0, inside, uCoast);
 }
+// A regular polygon at p: its sides are where this is its inner radius.
+float polygon(vec2 p, float sides, float turn) {
+    float a = atan(p.y, p.x) + turn, seg = 6.2831853 / sides;
+    return cos(floor(0.5 + a / seg) * seg - a) * length(p);
+}
+// A column that comes to a point: straight sides up to "wall" of its height, then facets up to the tip. r: 1 at its sides.
+float pointed(float r, float wall) { return r >= 1.0 ? 0.0 : wall + (1.0 - wall) * (1.0 - r); }
+// The crystal forms (Dec 30, 2026; the owner: "the layers needs to draw from crystal to crystal until it achieves something
+// cohesive"): the height of a cut crystal seen from above, so the slabs stack up into the crystal itself. Clean: no bend, no
+// detail, no shore. 8 a quartz point, 9 a brilliant cut, 10 an emerald cut, 11 a pyramid, 12 a cluster, 13 a twin.
+float gem(float kind, vec2 u) {
+    if (kind < 8.5) return pointed(polygon(u, 6.0, 0.0) / 0.8, 0.5);                    // a six-sided column that comes to a point
+    if (kind < 9.5) {                                                                  // table up: sixteen sides at the girdle, eight at the table
+        float r16 = polygon(u, 16.0, 0.0) / 0.9, r8 = polygon(u, 8.0, 0.3927) / 0.9;
+        return r16 >= 1.0 ? 0.0 : clamp(min(0.3 + (1.0 - r16) * 1.9, 0.3 + (1.0 - r8) * 2.3), 0.0, 1.0);
+    }
+    if (kind < 10.5) {                                                                 // a long step cut with its corners off
+        vec2 a = abs(u) / vec2(0.9, 0.6);
+        float r = max(max(a.x, a.y), (a.x + a.y) / 1.6);
+        return r >= 1.0 ? 0.0 : clamp(0.3 + (1.0 - r) * 1.8, 0.0, 1.0);
+    }
+    if (kind < 11.5) { float r = (abs(u.x) + abs(u.y)) / 0.95; return r >= 1.0 ? 0.0 : 0.08 + 0.92 * (1.0 - r); }      // an octahedron's upper half
+    if (kind < 12.5) {                                                                 // five points of different sizes and heights, grown together
+        float h = 0.0;
+        for (int i = 0; i < 5; i++) {
+            float f = float(i);
+            vec2 at = i == 0 ? vec2(0.0, 0.05) : 0.5 * vec2(cos(f * 1.7 + 0.4), sin(f * 1.7 + 0.4));
+            float size = i == 0 ? 0.46 : 0.26 + 0.05 * sin(f * 2.3), tall = i == 0 ? 1.0 : 0.5 + 0.12 * cos(f * 1.3);
+            h = max(h, tall * pointed(polygon(u - at, 6.0, f * 0.9) / size, 0.55));
+        }
+        return h;
+    }
+    // two three-sided crystals grown through each other: a six-pointed star that comes to a point
+    return pointed(min(polygon(u, 3.0, 0.5236), polygon(u, 3.0, 3.6652)) / 0.46, 0.45);
+}
 void main() {
     vec2 u = (vUV * 2.0 - 1.0) * max(uZoom, 1.0);    // -1 to 1 across the form; the block may reach further
     // Bent a little, so nothing in the land runs straight; the bend creeps (uShift), and the land with it.
     vec2 w = u + 0.14 * (vec2(noise(u * 1.3 + uShift + 11.0), noise(u * 1.3 - uShift + 4.0)) - 0.5);
     vec2 q = w * uFreq + uShift;
-    float h = country(uLandA, u, w, q, uDetail);
-    if (uMorph > 0.0) h = mix(h, country(uLandB, u, w, q, uDetail), uMorph);
+    float h = uLandA > 7.5 ? gem(uLandA, u) : country(uLandA, u, w, q, uDetail);
+    if (uMorph > 0.0) h = mix(h, uLandB > 7.5 ? gem(uLandB, u) : country(uLandB, u, w, q, uDetail), uMorph);
     if (uSurround > 0.0) {
         // The country round the form: other lands in every direction, hills and ranges with
         // sea between them, so the map runs on past the picture's edges. A strait keeps the
@@ -5958,6 +6480,8 @@ uniform vec3 uEdgeColor;     // the lit top edge's colour
 uniform float uEdge;         // its brightness
 uniform float uShadow;       // how deep the shadow under a slab is, 0 (none) to 1
 uniform float uOpacity;      // fades the whole model (while the crystal changes shape)
+uniform float uDraw;         // (Dec 30, 2026) how many slabs are drawn, from the base up: the next one is being drawn round, like a pen going round its outline. 0: all of them, as before
+uniform float uSketch;       // how strongly the slabs still to be drawn show as outlines, a sketch of the crystal to come (0: not at all)
 
 const vec3 LIGHT = vec3(-0.5, 0.74, -0.45);   // from the upper left, a little toward the camera (the model's space)
 
@@ -5996,6 +6520,8 @@ vec2 fromSlab(vec2 dir, float k) {      // a direction on slab k, back in the mo
 bool solid(vec2 xz, float k) {
     vec2 l = toSlab(xz, k);
     if (footprint(l) >= 0.0) return false;
+    float drawn = (uDraw > 0.0 ? uDraw : uLayers + 1.0) - k;       // under 0: not drawn yet; 0 to 1: being drawn round
+    if (drawn <= 0.0 || (drawn < 1.0 && fract(atan(l.y, l.x) / 6.2831853 + 0.5 + k * 0.382) > drawn)) return false;
     return land(l) > k * thick() + 1e-4;
 }
 // How much of the light slab k lets past on its way to this place: 0 in its full shadow.
@@ -6004,7 +6530,7 @@ float lightPast(vec3 from, float k) {
     vec3 at = from + LIGHT * ((under(k) - from.y) / LIGHT.y);
     vec2 l = toSlab(at.xz, k);
     float inside = smoothstep(0.0, 0.04 * uRadius, -footprint(l));
-    float over = smoothstep(-0.5, 0.5, (land(l) - k * thick()) / thick());
+    float over = smoothstep(-0.5, 0.5, (land(l) - k * thick()) / thick()) * clamp((uDraw > 0.0 ? uDraw : uLayers + 1.0) - k, 0.0, 1.0);
     return 1.0 - inside * over;
 }
 
@@ -6022,7 +6548,7 @@ vec4 shade(vec2 uv) {
     if (length(ro.xz + rd.xz * along) > reach) return vec4(0.0);
 
     float steps = clamp(uSteps, 2.0, 12.0);
-    float k = -1.0, hitT = 0.0; bool onTop = false;
+    float k = -1.0, hitT = 0.0, sketch = 0.0; bool onTop = false;      // sketch: the outlines of slabs not drawn yet that this line of sight crosses
     for (int i = 0; i < 24; i++) {
         float slab = uLayers - 1.0 - float(i);
         if (slab < 0.0) break;
@@ -6035,7 +6561,11 @@ vec4 shade(vec2 uv) {
         vec2 le = toSlab(enters, slab), ll = toSlab(leaves, slab);
         float he = land(le), need = slab * t;
         if (max(he, max(land(ll), land(0.5 * (le + ll)))) < need - 1.5 * t) continue;
-        if (footprint(le) < 0.0 && he > need + 1e-4) { k = slab; hitT = tTop; onTop = true; break; }
+        if (footprint(le) < 0.0 && he > need + 1e-4) {
+            float drawn = (uDraw > 0.0 ? uDraw : uLayers + 1.0) - slab;
+            if (drawn >= 1.0 || (drawn > 0.0 && fract(atan(le.y, le.x) / 6.2831853 + 0.5 + slab * 0.382) <= drawn)) { k = slab; hitT = tTop; onTop = true; break; }
+            sketch = max(sketch, 1.0 - smoothstep(0.0, 0.3 * t, he - need));       // not drawn yet: only its outline, and the line of sight goes on
+        }
         // Through the slab's thickness, for its wall.
         float dt = (tBottom - tTop) / steps, last = tTop; bool found = false;
         for (int j = 1; j <= 12; j++) {
@@ -6053,7 +6583,8 @@ vec4 shade(vec2 uv) {
         }
         if (found) { k = slab; break; }
     }
-    if (k < 0.0) return vec4(0.0);
+    sketch *= uSketch;
+    if (k < 0.0) return vec4(uEdgeColor * sketch, sketch);
 
     vec3 q = ro + rd * hitT;
     vec2 l = toSlab(q.xz, k);
@@ -6102,7 +6633,7 @@ vec4 shade(vec2 uv) {
 
     vec3 color = mix(matte, glass, uGlass);
     if (!onTop) color += uEdgeColor * uEdge * smoothstep(0.8, 1.0, f);
-    return vec4(color, 1.0);
+    return vec4(mix(color, uEdgeColor, sketch), 1.0);
 }
 
 void main() {
@@ -6127,6 +6658,7 @@ uniform float uFar;         // the depth where the lines are lost in the haze
 uniform vec4 uGem;          // the crystal's place over the land: x how much it is there (0: the flat picture over the scene, as it was), y how far off it hangs (the land's own depth), z how far above the horizon its middle is (picture heights), w its radius at depth 1
 uniform float uGemDrift;    // how far it drifts to either side, at depth 1
 uniform float uGemGlow;     // its light on the land and the water under it
+uniform vec3 uGemLines;     // the crystal drawn in the land's lines: x how much (0: as it is, 1: lines only), y how many lines from its dark to its bright, z a line's width (pixels)
 uniform float uLineWidth;   // a line's width, in pixels
 uniform float uLineLight;   // a line's brightness
 uniform float uPictureShow; // how much of the picture shows between the lines
@@ -6218,6 +6750,15 @@ void main() {
     vec2 gemAt = vec2(uGemDrift * sin(uBackTime * 0.07 + 2.0) / max(uGem.y, 0.1), uHorizon + uGem.z);
     vec2 gemUV = mix(vUV, 0.5 + (vec2(x, y) - gemAt) / max(uGem.w / max(uGem.y, 0.1) / 0.27, 1e-3) / vec2(aspect, 1.0), gemIn);
     vec4 crystal = crystalOnly(gemUV) * step(abs(gemUV.x - 0.5), 0.5) * step(abs(gemUV.y - 0.5), 0.5);
+    // Drawn in the land's own lines (Dec 30, 2026; the crystal cast per scene): the crystal's light and dark become contour
+    // lines, like the land's, with a line round its outline, so it belongs to the drawing. uGemLines.x at 0: as it was.
+    {
+        float lum = dot(crystal.rgb, vec3(0.299, 0.587, 0.114)) / max(crystal.a, 1e-3), v = lum * uGemLines.y;
+        float line = 1.0 - smoothstep(0.0, uGemLines.z, abs(fract(v) - 0.5) / max(fwidth(v), 1e-4));
+        float rim = 1.0 - smoothstep(0.0, uGemLines.z * 1.5, abs(crystal.a - 0.5) / max(fwidth(crystal.a), 1e-4));
+        vec3 ink = mix(uColor2, uColor3, clamp(lum * 1.4, 0.0, 1.0)) * (0.55 + 0.9 * lum);
+        crystal.rgb = mix(crystal.rgb, (uColor0 * 0.05 + ink * max(line, rim)) * crystal.a, uGemLines.x * step(1e-3, crystal.a));
+    }
     vec3 color;
     float d = uHorizon - y;
     if (d <= 0.0) {
@@ -6773,23 +7314,46 @@ uniform float uStars;       // the stars' light
 uniform float uSun;         // a low sun on the horizon, behind the land and to the right (0: none)
 uniform float uMist;        // mist lying in the low land, thicker far off
 uniform float uPeak;        // over 1: the heights stand up sharper and the low land lies flatter
+uniform float uCrag;        // (Dec 30, 2026) sharp ridges and gullies cut into the high land, so it reads as mountains and not as mounds (0: none, as before)
 uniform float uWater;       // land under this height is still water that mirrors the sky's glow and the sun (0: none)
-const float SUN_X = 0.42;   // where the sun stands, in picture heights right of the middle
+uniform float uZoom;        // the lens: over 1 a long one (the land drawn larger, about the middle of the horizon), under 1 a wide one (0 counts as 1)
+uniform vec2 uSunShift;     // how far the sun has moved from where it stood: x picture heights to the right, y up (far enough down and it has set)
+uniform float uAurora;      // curtains of light in the sky (0: none)
+uniform float uAuroraAt;    // how far their folds have travelled (it runs on, faster with the mids)
+uniform float uSnow;        // snow on the heights: 0 only the very highest ground is pale, 1 a snow line under half way up
+uniform float uStepMore;    // more (over 0) or less (under 0) of the land cut into terraces than is written in it
+uniform float uSwell;       // how far the live music swells the land: each part of it grows with its own band
+uniform vec3 uLive;         // the bass, mids and treble right now, quick to rise and slow to fall
+#define SUN_X (0.42 + uSunShift.x)
 vec3 sunLight() { return uColor3 * 0.55 + vec3(0.5, 0.44, 0.36); }
 float hash2(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+// Ridges: a pattern of sharp crests, fixed to the land (it travels with it), in two sizes.
+float cragNoise(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); return mix(mix(hash2(i), hash2(i + vec2(1.0, 0.0)), f.x), mix(hash2(i + vec2(0.0, 1.0)), hash2(i + vec2(1.0, 1.0)), f.x), f.y); }
 float landAt(vec2 xz) {
     float u = xz.x / uSpan + 0.5;
     u = 1.0 - abs(1.0 - mod(u, 2.0));                   // past an edge the land is mirrored
     vec2 land = textureLod(uHistory, vec2(u, xz.y * uHistoryRows), 0.0).rg;
     float h = min(0.45 * pow(land.r / 0.45, uPeak), 1.0);     // about the middle height: what is over it rises, what is under it sinks
+    if (uCrag > 0.0) {
+        float r1 = 1.0 - abs(2.0 * cragNoise(xz * vec2(2.1, 1.7)) - 1.0), r2 = 1.0 - abs(2.0 * cragNoise(xz * vec2(5.3, 4.1) + 7.1) - 1.0);
+        // crests stand up, gullies cut in; the low land is left smooth, and so are the tops of the tallest walls and mesas (they keep their clean edge)
+        h = clamp(h * (1.0 + uCrag * smoothstep(0.2, 0.6, h) * (1.0 - 0.85 * smoothstep(0.7, 0.92, h)) * (r1 * r1 + 0.4 * r2 * r2 - 0.55)), 0.0, 1.0);
+    }
     // Cut into terraces, each with a short slope up to the next; only where the land is stepped (its second number).
-    if (uTerraces > 0.5) { float s = h * uTerraces, f = fract(s); h = mix(h, (floor(s) + smoothstep(0.35, 0.65, f)) / uTerraces, land.g); }
+    if (uTerraces > 0.5) { float s = h * uTerraces, f = fract(s); h = mix(h, (floor(s) + smoothstep(0.35, 0.65, f)) / uTerraces, clamp(land.g * (1.0 + uStepMore), 0.0, 1.0)); }
     return h;
 }
 // What the music adds to the land's height right now: the kick's wave and the treble's quiver.
 float landLive(float across, float z) {
     float w = (z - uWaveAt) / max(uWaveWide, 0.01);
     return uWaveHigh * exp(-w * w) + uQuiver * sin(across * 31.0 + uBackTime * 7.0) * sin(z * 9.0 - uBackTime * 5.0);
+}
+// How much a place across the land swells with the music right now: the valley's rim with the treble, the slopes with
+// the mids, the outer ranges with the bass. Quiet, the land lies lower by uSwell; loud, it stands at its height and a little over.
+float swellAt(float across) {
+    float f = clamp(abs(across - uSide) / (uSpan * 0.42), 0.0, 1.0);
+    float level = f < 0.5 ? mix(uLive.z, uLive.y, f * 2.0) : mix(uLive.y, uLive.x, f * 2.0 - 1.0);
+    return mix(1.0 - uSwell, 1.0 + 0.15 * uSwell, clamp(level, 0.0, 1.0));
 }
 // The picture behind moves with the music, in one of four ways; it melts from one way to the next.
 vec2 backMove(float way, vec2 uv) {
@@ -6812,7 +7376,11 @@ float farHill(float across, float way) {
     float a = across * (2.2 + 1.3 * way) + 13.7 * way, i = floor(a), f = fract(a); f = f * f * (3.0 - 2.0 * f);
     float broad = mix(hash2(vec2(i, 7.0 + way)), hash2(vec2(i + 1.0, 7.0 + way)), f);
     float b = a * 3.7, j = floor(b), g = fract(b); g = g * g * (3.0 - 2.0 * g);
-    return broad * 0.75 + 0.25 * mix(hash2(vec2(j, 3.0 + way)), hash2(vec2(j + 1.0, 3.0 + way)), g);
+    float soft = broad * 0.75 + 0.25 * mix(hash2(vec2(j, 3.0 + way)), hash2(vec2(j + 1.0, 3.0 + way)), g);
+    // (Dec 30, 2026) With crags the far ranges are mountains too: pointed tops in two sizes on the wavering outline.
+    float c = a * 2.6, k = floor(c), t = fract(c), e = c * 2.9 + 3.3, k2 = floor(e), t2 = fract(e);
+    float tops = mix(hash2(vec2(k, 11.0 + way)), hash2(vec2(k + 1.0, 11.0 + way)), t) * (1.0 - 0.6 * abs(2.0 * t - 1.0)) + 0.35 * mix(hash2(vec2(k2, 17.0 + way)), hash2(vec2(k2 + 1.0, 17.0 + way)), t2) * (1.0 - abs(2.0 * t2 - 1.0));
+    return soft + min(uCrag, 1.5) * 0.45 * (tops - 0.3) * broad;
 }
 vec3 heightColor(float h) {
     h = clamp(h, 0.0, 1.0) * 2.0;
@@ -6830,6 +7398,9 @@ void main() {
     float x = (vUV.x - 0.5) * aspect, y = vUV.y;
     // The camera leans: the land turns about the middle of the horizon.
     { float co = cos(uRoll), si = sin(uRoll), yy = y - uHorizon; y = uHorizon + x * si + yy * co; x = x * co - yy * si; }
+    // The lens: a long one draws the land larger about the middle of the horizon, a wide one smaller.
+    float zoom = uZoom > 0.0 ? uZoom : 1.0;
+    x /= zoom; y = uHorizon + (y - uHorizon) / zoom;
     // The crystal hangs over the land ahead (Dec 28, 2026, the owner: "the more I watch the scenes the less I like the crystals
     // interaction"): it has a depth, so the ridges nearer than it pass in front of it as the land comes by, like a moon behind hills.
     vec2 gemAt = vec2(uGemDrift * sin(uBackTime * 0.07 + 2.0) / max(uGem.y, 0.1), uHorizon + uGem.z);
@@ -6845,10 +7416,23 @@ void main() {
         vec2 s = vec2(x, y) * 110.0;
         color += uStars * step(0.988, hash2(floor(s))) * smoothstep(0.38, 0.0, length(fract(s) - 0.5)) * smoothstep(0.03, 0.3, -d);
         // The sun, low on the horizon: its disc, the glow round it and a wide soft light.
-        float sd = length(vec2(x - SUN_X, y - uHorizon - 0.03));
+        // Curtains of light: two folds that sway, each rising from a wavering foot in fine upright rays.
+        if (uAurora > 0.0) {
+            for (int a = 0; a < 2; a++) {
+                float fa = float(a);
+                float foot = 0.04 + 0.10 * fa + 0.06 * sin(x * (1.7 + fa) + uAuroraAt * (0.6 + 0.3 * fa) + fa * 2.1) + 0.03 * sin(x * 5.3 - uAuroraAt * 1.1 + fa);
+                float up = -d - foot;
+                float curtain = smoothstep(0.0, 0.02, up) * exp(-up * (9.0 - 2.5 * fa));
+                // (its rays are soft and uneven, and the curtain is there in some parts of the sky and not in others)
+                float rays = 0.72 + 0.28 * sin(x * 33.0 + 4.0 * sin(x * 6.0 + uAuroraAt * 0.9) + fa * 1.3) * sin(x * 11.0 - uAuroraAt * 0.4 + fa);
+                float there = smoothstep(-0.2, 0.6, sin(x * 1.3 + uAuroraAt * 0.3 + fa * 4.0));
+                color += mix(uColor2, uColor3, 0.35 + 0.5 * fa) * uAurora * 0.42 * curtain * rays * there;
+            }
+        }
+        float sd = length(vec2(x - SUN_X, y - uHorizon - 0.03 - uSunShift.y));
         color += sunLight() * uSun * (0.9 * smoothstep(0.036, 0.030, sd) + 0.5 * exp(-sd * 9.0) + 0.22 * exp(-sd * 2.5));
     } else {
-        float w = uLineWidth / uRes.y;
+        float w = uLineWidth / uRes.y / zoom;
         // Only the lines between these two depths can pass through this pixel or hide it.
         float zNear = (uCamera - uLift) / d, zFar = uCamera / d;
         // Far off, more lines could pass than there is time to look at: there only every 2nd,
@@ -6862,7 +7446,7 @@ void main() {
             float k = first + float(i) * every;
             if (k > last) break;
             float z = k / uRows - uScroll;
-            float h = min(landAt(vec2(x * z + uSide, k / uRows)) + landLive(x * z + uSide, z), 1.0);
+            float h = min(landAt(vec2(x * z + uSide, k / uRows)) * swellAt(x * z + uSide) + landLive(x * z + uSide, z), 1.0);
             float yk = uHorizon - (uCamera - uLift * h) / z;
             if (yk > y + 1.5 * w) {                                          // behind a nearer ridge
                 bodyH = h; lineZ = z;
@@ -6885,17 +7469,20 @@ void main() {
         float fine = smoothstep(0.6, 2.0, gap);
         // The land's body, solid: lit by a low sun behind and to the right, so the tops and far slopes catch the light and
         // the faces turned to the viewer lie in shade; layered like rock; pale on the heights; lost in haze far off.
-        float across = x * surfZ + uSide, dhdx = (landAt(vec2(across + 0.07, rowK / uRows)) - rowH) / 0.07 * uLift * uShade, dhdz = rise * uLift * uShade;
+        // (the swell is taken back out of the height a face is coloured by: the music moves the land and does not light it)
+        float across = x * surfZ + uSide, swell = swellAt(across), tintH = min(surfH / swell, 1.0);
+        float dhdx = (landAt(vec2(across + 0.07, rowK / uRows)) * swell - rowH) / 0.07 * uLift * uShade, dhdz = rise * uLift * uShade;
         vec3 n = normalize(vec3(-dhdx, 1.0, -dhdz));
-        float sun = max(dot(n, normalize(vec3(0.45, 0.40, 0.80))), 0.0), rim = pow(clamp(1.0 - n.y, 0.0, 1.0), 2.0) * step(dhdz, 0.0);
-        float strata = 0.86 + 0.14 * step(0.5, fract(surfH * 34.0 + 0.4 * sin(across * 3.1) + 0.3 * sin(rowK * 0.21)));
-        vec3 rock = mix(heightColor(surfH), uColor3 * 1.15, 0.7 * smoothstep(0.8, 1.0, surfH) * n.y * n.y);     // pale only on the very highest ground
-        vec3 solid = (mix(uColor0, uColor1, 0.6) * 0.13 + rock * (1.0 * sun * sun * 2.3 + 0.6 * rim) * (0.45 + 0.6 * surfH)) * strata;
+        float sun = max(dot(n, normalize(vec3(0.45 + 1.07 * uSunShift.x, 0.40, 0.80))), 0.0), rim = pow(clamp(1.0 - n.y, 0.0, 1.0), 2.0) * step(dhdz, 0.0);
+        float strata = 0.86 + 0.14 * step(0.5, fract(tintH * 34.0 + 0.4 * sin(across * 3.1) + 0.3 * sin(rowK * 0.21)));
+        float snowLine = 0.8 - 0.45 * uSnow;                                 // pale only on the very highest ground; with snow, from lower down and whiter
+        vec3 rock = mix(heightColor(tintH), mix(uColor3 * 1.15, vec3(0.92, 0.95, 1.0), min(0.6 * uSnow + 0.45 * min(uCrag, 1.0) * step(0.001, uSnow), 1.0)), (0.7 + 0.25 * uSnow) * smoothstep(snowLine, snowLine + 0.2, tintH) * n.y * n.y);
+        vec3 solid = (mix(uColor0, uColor1, 0.6) * 0.13 + rock * (1.0 * sun * sun * 2.3 + 0.6 * rim) * (0.45 + 0.6 * tintH)) * strata;
         solid = 1.0 - exp(-solid * 1.25);                                    // a soft shoulder, so no sunlit face burns out to white
         // The sunlit faces take the sun's colour; mist lies in the low land; the lowest land is still water.
         solid *= mix(vec3(1.0), sunLight() * 1.25, min(uSun, 1.0) * 0.7 * sun);
-        solid = mix(solid, heightColor(0.6) * uHaze * 1.7 + sunLight() * 0.04 * uSun, uMist * exp(-surfH * 6.0) * (1.0 - exp(-surfZ * 0.35)));
-        float wet = uWater > 0.0 ? 1.0 - smoothstep(uWater * 0.6, uWater, surfH) : 0.0;
+        solid = mix(solid, heightColor(0.6) * uHaze * 1.7 + sunLight() * 0.04 * uSun, uMist * exp(-tintH * 6.0) * (1.0 - exp(-surfZ * 0.35)));
+        float wet = uWater > 0.0 ? 1.0 - smoothstep(uWater * 0.6, uWater, tintH) : 0.0;
         float ripple = 0.5 + 0.5 * sin(surfZ * 90.0 - uBackTime * 1.5 + 2.0 * sin(across * 23.0));
         vec3 water = mix(uColor0, uColor1, 0.5) * 0.2 + heightColor(0.6) * uHaze * (0.7 + 0.3 * ripple) + sunLight() * uSun * 0.8 * exp(-abs(x - SUN_X) * 7.0) * pow(ripple, 5.0);
         solid = mix(solid, water, wet);
@@ -6904,7 +7491,7 @@ void main() {
         vec3 between = (textureLod(uPicture, backAt(vUV) + vec2(0.0, bodyH * uBend), 1.0).rgb * uPictureShow) * (0.35 + 0.65 * clear) + solid * uBody;
         // The line may be broken into dashes that run along it, and bands of colour may travel through the lines.
         line *= mix(1.0, smoothstep(0.3, 0.6, 0.5 + 0.5 * sin((x * lineZ + uSide) * 46.0 + lineK * 1.7 + uBackTime * 3.0)), uDash);
-        lineH = mix(lineH, 0.5 + 0.5 * sin(lineK * 0.3 - uBackTime * 1.5), uSweep);
+        lineH = mix(min(lineH / swell, 1.0), 0.5 + 0.5 * sin(lineK * 0.3 - uBackTime * 1.5), uSweep);
         color = between + heightColor(lineH) * line * uLineLight * clear * fine
               + heightColor(0.5) * uLineLight * 0.35 * clear * (1.0 - fine)
               + heightColor(0.6) * uHaze * exp(-d * 14.0)
@@ -6923,6 +7510,7 @@ void main() {
             float under = smoothstep(0.0, 2.5 / uRes.y, top - y);
             vec3 hill = mix(heightColor(0.6) * uHaze * 1.3, mix(uColor0, uColor1, 0.5) * 0.22, 0.4 + 0.25 * way);
             hill += heightColor(0.75) * uHaze * 0.9 * exp(-(top - y) * 90.0);
+            hill = mix(hill, vec3(0.62, 0.68, 0.78) * (0.25 + 0.5 * uHaze), min(uCrag, 1.0) * uSnow * 0.7 * smoothstep(uHorizon + uFarHills * 0.45, uHorizon + uFarHills * 0.8, y) * (1.0 - 0.4 * way));   // snow on the far tops
             color = mix(color, hill, under * open);
         }
     }
@@ -6938,6 +7526,7 @@ uniform float uWiden;       // the bass, smoothed, 0 to 1
 uniform float uTreble;
 uniform float uDrop;        // a drop, fading from 1 to 0
 uniform float uRadius;      // a ring's radius, in picture heights
+uniform float uReach;       // (Dec 30, 2026) the figure's size against its own: under 1 while a build pulls it in round the crystal, over 1 as the drop throws it out
 uniform float uBassWiden;   // how much wider at full bass (0.3: nearly a third)
 uniform float uThick;       // how thick a ring is, as a share of its radius
 uniform float uTilt;        // how far each ring leans from face-on, radians (the two lean opposite ways)
@@ -6976,6 +7565,11 @@ uniform float uFace;        // how much fainter the near half of a ring is where
 uniform vec2 uWind2;       // a kick winds each set round the crystal like a spring and lets it go: how far just now, in turns (the inner rows most)
 uniform float uCam;        // how close the camera is: 1 as before, more is closer (it comes in as the music fills, and a little on each kick)
 uniform vec2 uDropMove;     // a drop: x how far the figure is pulled in through the crystal (0.92 until Dec 28, 2026), y how far it is blown open instead
+uniform vec4 uGems;         // the shaped particles (Dec 29, 2026): x the share of the particles that are shaped (0: all dots, as before), y their size, in dots' sizes, z their light, w how fast they tumble, turns a second
+uniform vec2 uGemFrom;      // the shape each set's particles leave: 1 a sparkle, 2 a ring, 3 a shard of crystal, 4 a hexagon, 5 a comet, 6 a crescent (0: a dot)
+uniform vec2 uGemTo;        // the shape they take (as far as uMorph has come)
+uniform vec2 uGemDir;       // which way each set is turning just now, -1 to 1: a comet's tail trails behind it
+uniform vec4 uView;         // the camera's place (Dec 29, 2026): x how far above the figure it is (0: as before, 1: straight down on it), y how edge-on the figure is seen (1: as before, less: more from the side), z how much of its height shows (1: as before), w the camera's roll, radians
 uniform vec3 uColor1;       // the palette
 uniform vec3 uColor2;
 uniform vec3 uColor3;
@@ -7004,12 +7598,32 @@ vec2 petals(float fig) {
     return vec2(0.0, 0.0);
 }
 
-// One set's light at a place p (picture heights from the crystal). way: +1 or -1, which way it
+// A shaped particle (Dec 29, 2026; the owner: "particle vortex needs more interesting particle shapes"). u: the place, in the
+// particle's own sizes, turned with its tumble; c: the same place along its path (x ahead, y across), for the comet. Every
+// shape lies within two sizes of its middle.
+float gem(float kind, vec2 u, vec2 c) {
+    vec2 a = abs(u); float r = length(u);
+    if (kind < 0.5) return exp(-r * r * 2.0);                                                         // a dot
+    if (kind < 1.5) return exp(-r * r * 3.0) + 0.9 * exp(-r * 1.6) / (1.0 + 60.0 * a.x * a.y);        // a four-point sparkle
+    if (kind < 2.5) { float d = (r - 1.1) / 0.2; return exp(-d * d) + 0.35 * exp(-r * r * 8.0); }     // a ring with a point in it
+    if (kind < 3.5) {                                                                                  // a shard of crystal: a long diamond, each of its faces lit its own way
+        float d = a.x / 0.75 + a.y / 1.5 - 1.0;
+        return smoothstep(0.1, -0.05, d) * (0.3 + 0.35 * step(0.0, u.x) + 0.35 * step(0.0, u.x * u.y)) + 0.7 * exp(-d * d * 90.0);
+    }
+    if (kind < 4.5) { float d = max(a.x * 0.866 + a.y * 0.5, a.y) - 1.1; return exp(-d * d * 45.0) + 0.18 * smoothstep(0.05, -0.1, d); }   // a hexagon, drawn in line
+    // A comet, its tail behind it. (The tail's numbers are only worked out behind the head: ahead of it they ran past what a
+    // number can hold, and nothing times that is not nothing but a hole, which showed as black wedges. Dec 30, 2026.)
+    if (kind < 5.5) { float rc = length(c), tail = min(c.x, 0.0); return exp(-rc * rc * 2.2) + 0.75 * step(c.x, 0.0) * exp(tail * 1.5) * exp(-c.y * c.y * (3.0 - 1.2 * tail)); }
+    return smoothstep(0.08, -0.08, r - 1.15) * smoothstep(-0.08, 0.08, length(u - vec2(0.55, 0.0)) - 1.0);                                // a crescent
+}
+
+// One set's light at a place p (picture heights from the crystal). gemSet: its particles' shapes (x the one they leave, y the
+// one they take) and z which way it is turning. way: +1 or -1, which way it
 // leans and turns. front: the light of its near half; back: of its far half.
-void ring(vec2 p, float way, float figFrom, float figTo, float morph, float spin, float wind, vec3 tintA, vec3 tintB, out vec3 front, out vec3 back) {
+void ring(vec2 p, float way, float figFrom, float figTo, float morph, float spin, float wind, vec3 tintA, vec3 tintB, vec3 gemSet, out vec3 front, out vec3 back) {
     front = vec3(0.0); back = vec3(0.0);
     // A drop pulls the figure in through the crystal and lets it out again.
-    float radius = uRadius * (1.0 + uBassWiden * uWiden) * (1.0 + (uDropMove.y - uDropMove.x) * sin(uDrop * 3.14159));
+    float radius = uRadius * (1.0 + uBassWiden * uWiden) * (1.0 + (uDropMove.y - uDropMove.x) * sin(uDrop * 3.14159)) * uReach;
     float jitter = max(radius * uThick * 0.14, 0.004);
     float streak = uStreak * (1.0 + (uRushStreak - 1.0) * uRush);
     int layers = int(clamp(uLayers, 1.0, 8.0) + 0.5);
@@ -7021,6 +7635,9 @@ void ring(vec2 p, float way, float figFrom, float figTo, float morph, float spin
         // a string: its rows now go above and below in turn, so the crystal sits in the middle of it.
         if (uBothSides > 0.5 && mod(fl, 2.0) > 0.5) g.w = -g.w;
         g.y *= 0.85 + 0.25 * sin(uSway * 0.7 + f * 2.0);                // each row's lean rocks a little
+        // The camera's place: from above the rows open into circles; from the side the open ones close up (a row that is already
+        // nearly a line is left as it is, or it would be a white streak across the crystal).
+        g.y = mix(g.y * mix(1.0, uView.y, smoothstep(0.15, 0.5, g.y)), 1.0, uView.x); g.w *= uView.z;
         // Into this row's own plane: lifted, turned in the picture, then its lean undone.
         vec2 d = p - vec2(0.0, g.w * radius);
         float co = cos(g.z + uSway), si = sin(g.z + uSway);
@@ -7035,7 +7652,8 @@ void ring(vec2 p, float way, float figFrom, float figTo, float morph, float spin
         // Nothing runs through the crystal: a row that would pass inside the space kept clear round it goes round it instead.
         float lift = g.w * radius;
         rl = sqrt(rl * rl + max(uClear * uClear - lift * lift, 0.0));
-        if (abs(r - rl) > jitter + uSize * 6.0 * streak) continue;
+        // (A shaped particle faces the camera, so on a row seen edge-on it reaches further across the row than a dot does.)
+        if (abs(r - rl) > max(jitter + uSize * 6.0 * streak, uGems.x > 0.0 ? uSize * uGems.y * 2.6 / g.y : 0.0)) continue;
         float depth = -q.y / max(r, 1e-4);                              // 1 nearest, -1 farthest
         float near = smoothstep(-0.12, 0.12, depth);
         float count = floor(uCount * (0.7 + 0.6 * f) + 0.5);
@@ -7062,6 +7680,21 @@ void ring(vec2 p, float way, float figFrom, float figTo, float morph, float spin
             // One particle in seven is a large bright one; each has a soft glow round it.
             float hero = smoothstep(0.84, 0.92, fract(h.x * 7.3 + h.y * 3.1));
             glow = glow * (1.0 + 1.5 * hero * uHalo) + exp(-(along * along / (streak * streak) + across * across) / (size * size * 12.0)) * uStreak / streak * 0.10 * (1.0 + 3.0 * hero) * uHalo;
+            // (Dec 29, 2026) Some of the particles are small shaped things and not dots. Each faces the camera, is larger than a
+            // dot, and tumbles at its own pace; where its path runs straight toward the camera it is a dot again.
+            if (uGems.x > 0.0 && fract(h.y * 11.3 + h.x * 5.7) < uGems.x) {
+                float ap = a - (turned - at) * TAU;                                        // where the particle is round its row
+                vec2 middle = pr * vec2(cos(ap), sin(ap)), sd = vec2(q.x - middle.x, (q.y - middle.y) * g.y);   // from it to here, as the camera sees it
+                vec2 tangent = vec2(-sin(ap), cos(ap) * g.y); float tl = length(tangent);
+                float gs = max(min(uSize * uGems.y * (0.75 + 0.5 * h.x) * mix(0.8, 1.2, 0.5 - 0.5 * sin(ap)), pr * TAU / count * 0.45), 1e-4);
+                float tumble = h.x * TAU + uTime * uGems.w * TAU * (0.5 + h.y) * (h.x > 0.5 ? 1.0 : -1.0), cs = cos(tumble), sn = sin(tumble);
+                vec2 u = vec2(cs * sd.x + sn * sd.y, -sn * sd.x + cs * sd.y) / gs;
+                vec2 t = tangent / max(tl, 1e-3) * (gemSet.z < 0.0 ? -1.0 : 1.0);
+                vec2 c2 = vec2(dot(sd, t), sd.x * t.y - sd.y * t.x) / gs;
+                u = clamp(u, -40.0, 40.0); c2 = clamp(c2, -40.0, 40.0);                    // far from the particle every shape is nothing; keep the numbers small there
+                float shape = mix(gem(gemSet.x, u, c2), gem(gemSet.y, u, c2), morph) * smoothstep(1.2, 0.9, abs(turned - at) * count);
+                glow = mix(glow, shape * uGems.z * (1.0 + 0.8 * hero), smoothstep(0.2, 0.45, tl));
+            }
             vec3 tint = mix(mix(tintA, tintB, h.x), vec3(1.0), 0.35 * hero);
             front += tint * glow * near;
             back += tint * glow * (1.0 - near) * 0.7;
@@ -7079,13 +7712,15 @@ void main() {
     float aspect = uRes.x / uRes.y;
     float cam = max(uCam, 0.5);
     vec2 p = (vUV - vec2(uCentreX, 0.5)) * vec2(aspect, 1.0) / cam;        // the camera: the vortex, the crystal and the picture behind, all as one
+    { float cr = cos(uView.w), sr = sin(uView.w); p = vec2(cr * p.x - sr * p.y, sr * p.x + cr * p.y); }      // its roll: the vortex and the picture turn, the crystal stays upright
     vec3 frontA, backA, frontB, backB;
-    ring(p, 1.0, uFigFrom.x, uFigTo.x, uMorph.x, uSpin2.x, uWind2.x, uColor2, uColor3, frontA, backA);
-    ring(p, -1.0, uFigFrom.y, uFigTo.y, uMorph.y, uSpin2.y, uWind2.y, uColor3, uColor1 * 0.5 + uColor2 * 0.5, frontB, backB);
+    ring(p, 1.0, uFigFrom.x, uFigTo.x, uMorph.x, uSpin2.x, uWind2.x, uColor2, uColor3, vec3(uGemFrom.x, uGemTo.x, uGemDir.x), frontA, backA);
+    ring(p, -1.0, uFigFrom.y, uFigTo.y, uMorph.y, uSpin2.y, uWind2.y, uColor3, uColor1 * 0.5 + uColor2 * 0.5, vec3(uGemFrom.y, uGemTo.y, uGemDir.y), frontB, backB);
     // The picture behind, wound into a whirlpool round the crystal: most at the crystal, none far out.
     float wind = uTwist / (1.0 + dot(p, p) / max(uTwistReach * uTwistReach, 1e-4));
     vec2 w = vec2(cos(wind) * p.x - sin(wind) * p.y, sin(wind) * p.x + cos(wind) * p.y);
     vec2 at = vec2(uCentreX, 0.5) + w / vec2(aspect, 1.0);
+    at = 1.0 - abs(1.0 - mod(at, 2.0));        // past its edge the picture comes back mirrored (the camera can stand further off now)
     // Where the picture is bright it is shaded softly round the crystal, so the lines of the vortex show on any picture; a dark picture is left alone.
     float bright = smoothstep(0.15, 0.55, dot(textureLod(uPicture, at, 5.0).rgb, vec3(0.2126, 0.7152, 0.0722)));
     float shade = 1.0 - uPool * bright * exp(-dot(p, p) / max(uPoolReach * uPoolReach, 1e-4));
@@ -7094,7 +7729,7 @@ void main() {
     // gathered into two spiral arms; and a soft light at the middle. All of it lies behind the crystal.
     {
         float co = cos(uSway * 0.3), si = sin(uSway * 0.3);
-        vec2 dp = vec2(co * p.x + si * p.y, (-si * p.x + co * p.y) / 0.5);
+        vec2 dp = vec2(co * p.x + si * p.y, (-si * p.x + co * p.y) / mix(0.5 * uView.y, 1.0, uView.x));
         float rr = length(dp) * (1.0 + 2.0 * uDropMove.x / 0.92 * sin(uDrop * 3.14159)) / (1.0 + uDropMove.y * sin(uDrop * 3.14159)), aa = atan(dp.y, dp.x) / TAU;
         float ringAt = floor(rr * 46.0), rh = fract(sin(ringAt * 12.9898) * 43758.5453);
         float count = floor(ringAt * 5.0 + 9.0), turn = aa + uSpin * (0.5 + 0.5 * rh) / (0.6 + (ringAt + 0.5) / 46.0 * 2.5);
@@ -7115,8 +7750,8 @@ void main() {
     vec3 glass = vec3(0.0);
     if (uGlass > 0.0 && crystal.a > 0.02) {
         vec3 fa, ba, fb, bb; vec2 inside = -p * uGlassLens;
-        ring(inside, 1.0, uFigFrom.x, uFigTo.x, uMorph.x, uSpin2.x, uWind2.x, uColor2, uColor3, fa, ba);
-        ring(inside, -1.0, uFigFrom.y, uFigTo.y, uMorph.y, uSpin2.y, uWind2.y, uColor3, uColor1 * 0.5 + uColor2 * 0.5, fb, bb);
+        ring(inside, 1.0, uFigFrom.x, uFigTo.x, uMorph.x, uSpin2.x, uWind2.x, uColor2, uColor3, vec3(uGemFrom.x, uGemTo.x, uGemDir.x), fa, ba);
+        ring(inside, -1.0, uFigFrom.y, uFigTo.y, uMorph.y, uSpin2.y, uWind2.y, uColor3, uColor1 * 0.5 + uColor2 * 0.5, vec3(uGemFrom.y, uGemTo.y, uGemDir.y), fb, bb);
         float facet = dot(crystal.rgb, vec3(0.2126, 0.7152, 0.0722));
         glass = (fa + fb + (ba + bb) / 0.7) * uLight * uGlass * crystal.a * (0.3 + 1.7 * facet);
     }
@@ -7524,10 +8159,12 @@ void main() {
 const DOODLE = HEAD + `
 uniform sampler2D uPage;
 uniform sampler2D uNext;
-uniform sampler2D uLids;        // 7 eyes across; 7 rows down: place x, y, size, tilt | half width, height up, height down, open
+uniform sampler2D uLids;        // 7 eyes across; 9 rows down: place x, y, size, tilt | half width, height up, height down, open
                                 // | slant up, slant down, how pointed, brow | gaze x, y, pupil, iris size
                                 // | kind, the kind it becomes, how far, swirl | iris colour, rings | how anime it is, the way it faces, the style of it, how straight-cut its lids are
                                 // | the pen technique (0 hatching, 1 stipple, 2 cross-hatching, 3 lines that follow the lids, 4 scribble), how warm its paper, how heavy the pen
+                                // | an animal's eye (settings doodle.beasts): how far it is one, its coat (1 fur, 2 feathers, 3 scales, 4 spotted skin),
+                                //   its iris (0 the usual one, 1 a net of veins, 2 facets, 3 rings of scales), how many times as big its iris is
 uniform float uPageRows;        // the page's height in pixels
 uniform float uZoom;            // how close the page is, 1: it fills the height
 uniform float uDive;            // how far the camera is into the pupil, 0 to 1
@@ -7582,7 +8219,8 @@ vec2 flowed(vec2 p) {
 }
 
 // The kinds of pupil: how far each reaches at every angle. 0 round, 1 a cat's slit, 2 a goat's bar, 3 a star, 4 a flower,
-// 5 a gecko's beaded slit, 6 a cross, 7 a tall oval, 8 a heart.
+// 5 a gecko's beaded slit, 6 a cross, 7 a tall oval, 8 a heart, 9 a frog's lying lozenge, 10 an octopus's bar, pinched
+// in the middle, 11 a cuttlefish's W, 12 a vine snake's keyhole.
 float pupilAt(int kind, float a) {
     float c = cos(a), s = sin(a);
     if (kind == 1) return 1.0 / sqrt(c * c / 0.13 + s * s / 2.9);
@@ -7593,6 +8231,10 @@ float pupilAt(int kind, float a) {
     if (kind == 7) return 1.12 / sqrt(c * c / 0.62 + s * s / 1.25);
     if (kind == 8) { float b = 0.50 * abs(c) + 0.30 * s; return 1.25 * (s > 0.0 ? b + sqrt(max(b * b - 0.012, 0.0)) : 0.755 / (0.747 * abs(c) - 0.664 * s)); }
     if (kind == 6) return 0.62 + 0.75 * pow(abs(cos(2.0 * a)), 5.0);
+    if (kind == 9) return pow(pow(abs(c) / 1.5, 1.4) + pow(abs(s) / 0.62, 1.4), -0.7143);
+    if (kind == 10) { float h = 0.26 + 0.38 * c * c * c * c; return 1.0 / sqrt(c * c / 2.6 + s * s / (h * h)); }
+    if (kind == 11) { float up = a - 0.5 * PI, horn = (abs(up) - 1.0) / 0.20, mid = up / 0.22; return 1.0 / sqrt(c * c / 2.2 + s * s / 0.05) + step(0.0, s) * (0.9 * exp(-horn * horn) + 0.42 * exp(-mid * mid)); }
+    if (kind == 12) return max(0.52, 1.0 / sqrt(c * c / 2.6 + s * s / 0.022));
     return 1.0;
 }
 
@@ -7755,8 +8397,89 @@ float sparkle(vec2 q, float px, int style, int look) {
     if (style == 0 && look == 5) big = heart(d, 0.44);
     return max(max(inside(big, px), inside(small, px)), style == 0 ? inside(star, px) : 0.0);
 }
-struct Eye { vec4 seat, lid, mood, look, kind, tone, more, art; };
-Eye eyeOf(int i) { return Eye(texelFetch(uLids, ivec2(i, 0), 0), texelFetch(uLids, ivec2(i, 1), 0), texelFetch(uLids, ivec2(i, 2), 0), texelFetch(uLids, ivec2(i, 3), 0), texelFetch(uLids, ivec2(i, 4), 0), texelFetch(uLids, ivec2(i, 5), 0), texelFetch(uLids, ivec2(i, 6), 0), texelFetch(uLids, ivec2(i, 7), 0)); }
+// An animal's iris, where it is not the usual one (the owner, Dec 29, 2026: "some animal eyes in the same style"). 1: a net of
+// dark veins over a bright ground with pale flecks, as a snake's or a frog's; the veins run out from the pupil as far as their
+// band of the music is loud. 2: facets, as a fly's, each with a glint that swells with its band. 3: rings of small scales in
+// stripes of two colours with only a hole to see through, as a chameleon's; the stripes go slowly round.
+vec3 beastIris(vec2 q, float px, float pr, vec3 tone, int pattern, float seed) {
+    float r = length(q), t = (r - pr) / max(1.0 - pr, 0.05), turn = fract(atan(q.x, -q.y) / (2.0 * PI) + 0.5), loud = bandAt(turn);
+    vec3 colour = tone * (1.25 + 1.0 * smoothstep(0.0, 0.8, t));
+    if (pattern == 2) {
+        vec2 u = q * (1.0 + 0.35 * r * r) * 10.0; const vec2 hx = vec2(1.0, 1.7320508);
+        vec2 a = mod(u, hx) - 0.5 * hx, b = mod(u - 0.5 * hx, hx) - 0.5 * hx, gv = dot(a, a) < dot(b, b) ? a : b, id = u - gv;
+        float h = hash(id.x * 7.3 + id.y * 91.7 + seed), edge = 0.5 - max(abs(gv.x), dot(abs(gv), vec2(0.5, 0.8660254))), far = length(id) / 10.0;
+        float own = bandAt(fract(atan(id.x, -id.y) / (2.0 * PI) + 0.5)), cellPx = px * 10.0;
+        colour = mix(tone * (0.85 + 1.5 * h), hueTurn(tone, 0.9) * 1.7, 0.5 * hash(h * 57.0)) * (0.45 + 0.55 * smoothstep(pr, pr + 0.55, far));
+        colour = mix(colour, PAPER, inside(0.06 + 0.10 * own - length(gv - vec2(-0.13, 0.15)), cellPx));
+        return mix(colour, INK, inside(0.075 - edge, cellPx) * 0.9);
+    }
+    if (pattern == 3) {
+        float rings = t * 6.0, k = floor(rings), n = 14.0 + 7.0 * k, u = turn * n + 0.5 * mod(k, 2.0), bump = 0.13 + 0.07 * bandAt(fract((floor(u) + 0.5) / n));
+        vec2 f = vec2(fract(u) - 0.5, fract(rings) - 0.5); float d = length(max(abs(f) - 0.25, 0.0)) - bump;
+        float soft = max(px * 6.0 / max(1.0 - pr, 0.05), px * n / (2.0 * PI * max(r, 0.05)));
+        float stripe = smoothstep(-0.25, 0.25, sin(turn * 2.0 * PI * 5.0 + 0.6 * k + uFlowTime * 2.0 * PI * 6.0));
+        colour = mix(tone * (1.0 + 0.25 * k), hueTurn(tone, 1.2) * 1.9, stripe) * (0.8 + 0.4 * hash(floor(u) * 7.3 + k * 91.7 + seed));
+        colour = mix(INK, colour, inside(-d - 0.03, soft));
+        colour = mix(colour, PAPER, inside(0.07 - length(f - vec2(-0.09, 0.11)), soft) * 0.85);
+        return mix(colour, PAPER, inside(0.035 - abs(t - 0.05), px / max(1.0 - pr, 0.05)));
+    }
+    // The net: the lines between jittered cells, drawn out long the way the iris runs.
+    vec2 g = vec2(turn * 40.0, r * 7.0), cell = floor(g), f = fract(g); float near = 9.0, next = 9.0;
+    for (int j = -1; j <= 1; j++) for (int i = -1; i <= 1; i++) {
+        vec2 o = vec2(float(i), float(j)); float id = mod(cell.x + o.x, 40.0) * 7.3 + (cell.y + o.y) * 91.7 + seed;
+        vec2 at = o + 0.5 + 0.76 * (vec2(hash(id), hash(id + 13.7)) - 0.5) - f; at.x *= max(1.1 * r, 0.25);
+        float far = dot(at, at); if (far < near) { next = near; near = far; } else next = min(next, far);
+    }
+    float vein = sqrt(next) - sqrt(near), reach = 0.40 + 0.75 * loud;
+    colour = mix(colour, PAPER, 0.6 * smoothstep(0.13, 0.03, sqrt(near)));
+    colour = mix(colour, INK, inside(0.085 - vein, px * 7.0) * (1.0 - smoothstep(reach - 0.18, reach, t)) * 0.9);
+    colour = mix(colour, mix(tone * 2.4, PAPER, 0.45), inside(0.016 - abs(t - 0.05), px / max(1.0 - pr, 0.05)) * 0.8);
+    return mix(colour, tone * 0.5, smoothstep(0.86, 0.97, r));
+}
+
+// The coat round an animal's eye, in ink on the page. kind: 1 fur, 2 feathers, 3 scales, 4 spotted skin. at: the place along the
+// eye, -1 to 1; g: how far out from the lid; side: 1 over the eye, -1 under it; round_: 1 at the middle of the eye, 0 at its
+// corners. It moves a little with the music: fur stands longer, feathers ruffle, spots swell, each with its own band.
+vec3 coat(vec3 page, int kind, float at, float g, float side, float round_, float fp, float seed) {
+    float reach = (kind == 2 ? 0.30 : kind == 3 ? 0.15 : 0.20) * (side > 0.0 ? 1.0 : 0.72) * pow(round_, 0.35);
+    if (g > reach + 0.07) return page;
+    float loud = bandAt(0.5 * abs(at)), mark = 0.0, bare = 0.0;     // bare: how much of the page is cleared to paper here
+    if (kind == 1) {
+        // Fur: short strokes that lean away from the middle of the eye; the coat ends in tufts.
+        float tips = reach * (0.62 + 0.38 * noise(at * 70.0 + seed * 7.0)), far = g / max(tips, 1e-3); bare = inside(tips - g, fp);
+        for (int k = 0; k < 2; k++) {
+            float fk = float(k), n = k == 0 ? 54.0 : 37.0, lean = 0.4 * at + 0.15 * sin(uFlowTime * 2.0 * PI * 3.0 + at * 3.0 + fk * 2.0);
+            float u = at * n - g * 60.0 * lean + fk * 0.37, line = floor(u), h = hash(line * 7.3 + fk * 57.0 + seed * 31.0);
+            float rows = g / 0.058 + h, along = fract(rows), h2 = hash(line * 91.7 + floor(rows) * 13.1 + fk * 5.0), len = 0.50 + 0.38 * loud, lpx = fp * n * 2.0;
+            mark = max(mark, smoothstep(0.75 * lpx, -0.75 * lpx, abs(fract(u) - 0.5) - 0.20 * (1.0 - along / len)) * step(along, len) * step(h2, 1.0 - 0.6 * far));
+        }
+        mark *= bare;
+    } else if (kind == 4) {
+        // Spotted skin: dots and little rings, bigger by the lid.
+        float rim = reach * (0.70 + 0.30 * noise(at * 23.0 + seed * 7.0)), far = g / max(rim, 1e-3); bare = inside(rim - g, fp);
+        vec2 gq = vec2(at * 17.0, g / 0.030), cell = floor(gq); float h = hash(cell.x * 7.3 + cell.y * 91.7 + seed * 31.0), h2 = hash(h * 57.0 + 3.0);
+        float dist = length(fract(gq) - 0.5 - 0.24 * (vec2(h2, hash(h2 * 91.0)) - 0.5)), size = (0.12 + 0.30 * h) * (1.0 - 0.7 * far) * (0.65 + 0.7 * loud), spx = fp / 0.030;
+        mark = (h2 < 0.3 ? inside(0.06 - abs(dist - size), spx) : inside(size - dist, spx)) * bare;
+    } else {
+        // Feathers and scales: rows of tips that lie over one another like tiles; a feather has its shaft and its barbs.
+        float high = kind == 2 ? 0.060 : 0.034, n = kind == 2 ? 11.0 : 21.0, wide = 0.5 / n, rows = g / high, row = floor(rows), wind = uFlowTime * 2.0 * PI * 4.0, sway = kind == 2 ? 0.10 * (0.3 + loud) : 0.0;
+        float u = at * n + 0.5 * mod(row, 2.0) + sway * sin(wind + row * 1.7), u1 = at * n + 0.5 * mod(row + 1.0, 2.0) + sway * sin(wind + (row + 1.0) * 1.7);
+        vec2 f = vec2(fract(u) - 0.5, fract(rows)), f1 = vec2(fract(u1) - 0.5, fract(rows) - 1.0);
+        float tip = (length(vec2(f.x / 0.5, f.y / 0.92)) - 1.0) * 0.5 * (0.5 * wide + 0.92 * high);
+        // Which are there: fewer rows where the edge of the coat comes in, so the coat ends in tips.
+        float there = step(row * high, reach * (0.70 + 0.30 * noise((floor(u) + 0.5) / n * 9.0 + seed * 7.0))), there1 = step((row + 1.0) * high, reach * (0.70 + 0.30 * noise((floor(u1) + 0.5) / n * 9.0 + seed * 7.0)));
+        bool own = tip < 0.0; bare = own ? there : there1; vec2 in_ = own ? f : f1;
+        mark = inside(0.0032 - abs(tip), fp) * there;
+        if (kind == 2) {
+            float v = (in_.y * 1.6 - abs(in_.x) * 2.2) * 4.0, vpx = 4.0 * (1.6 * fp / high + 2.2 * fp / wide);
+            mark = max(mark, max(smoothstep(0.75 * vpx, -0.75 * vpx, abs(fract(v) - 0.5) * 2.0 - 0.22) * 0.7, inside(0.0016 - abs(in_.x) * wide, fp)) * inside(abs(tip) - 0.004, fp) * bare);
+        } else if (own) mark = max(mark, inside(0.0030 - length(vec2(f.x * wide, (f.y - 0.38) * high)), fp) * there);
+    }
+    return mix(mix(page, PAPER, 0.93 * bare), INK, 0.92 * mark);
+}
+
+struct Eye { vec4 seat, lid, mood, look, kind, tone, more, art, beast; };
+Eye eyeOf(int i) { return Eye(texelFetch(uLids, ivec2(i, 0), 0), texelFetch(uLids, ivec2(i, 1), 0), texelFetch(uLids, ivec2(i, 2), 0), texelFetch(uLids, ivec2(i, 3), 0), texelFetch(uLids, ivec2(i, 4), 0), texelFetch(uLids, ivec2(i, 5), 0), texelFetch(uLids, ivec2(i, 6), 0), texelFetch(uLids, ivec2(i, 7), 0), texelFetch(uLids, ivec2(i, 8), 0)); }
 vec2 into(vec2 p, vec4 seat) { p -= seat.xy; float c = cos(seat.w), s = sin(seat.w); return vec2(c * p.x + s * p.y, c * p.y - s * p.x) / max(seat.z, 1e-3); }
 // How high the upper and the lower lid are at x along the eye. cut: lids in straight strokes, as a quick pen makes them.
 vec2 lids(vec4 lid, vec4 mood, float x, float cut) {
@@ -7793,6 +8516,7 @@ vec3 eyeball(Eye e, vec2 d, vec2 edge, float px, float dive, float seed, out flo
     }
     int look = int(e.art.w);                                    // an anime eye's look, and with it (the fraction) a number of its own
     if (anime > 0.0) ring = mix(ring, style == 0 ? animeIris(q, ip, pr, e.tone.rgb, look, seed + 100.0 * fract(e.art.w)) : inkIris(q, ip, pr, e.tone.rgb, style), anime);
+    if (e.beast.x > 0.0 && e.beast.z > 0.5) ring = mix(ring, beastIris(q, ip, pr, e.tone.rgb, int(e.beast.z + 0.5), seed), e.beast.x);   // an animal's own iris
     if (uPhotoShow > 0.0) ring = mix(ring, mix(textureLod(uPicture, clamp(0.5 + q * vec2(0.36, 0.5), 0.0, 1.0), 2.0).rgb * 0.8, PAPER, smoothstep(0.35, 0.9, ring.r)), 0.55 * uPhotoShow);
     // Light that has come in through the front lands on the far side of the iris, as it does in a real eye.
     float lit = max(dot(q / max(r, 1e-3), -normalize(uLamp.xy + 1e-4)), 0.0); ring *= 0.85 + 0.85 * lit * lit * smoothstep(0.25, 0.80, r) * (1.0 - smoothstep(0.85, 1.0, r));
@@ -7805,7 +8529,8 @@ vec3 eyeball(Eye e, vec2 d, vec2 edge, float px, float dive, float seed, out flo
     // Falling in, the light goes with the crystal, before the way in opens: it used to stay half there until nearly half way
     // down, a glassy shape lying over the page inside (the owner, Dec 28, 2026: "the shards are going on top of the eye layer").
     float stays = 1.0 - smoothstep(0.0, max(uCrystalOut.x, 0.01) * 1.3, dive);
-    vec4 light = gleam(q + gaze * 0.22, ip) * stays;
+    float by = max(e.beast.w, 1.0);                             // an animal's iris is bigger: the light keeps its size on the page
+    vec4 light = gleam(q * by + gaze * 0.22, ip * by) * stays;
     if (anime > 0.0) light = mix(light, vec4(sparkle(q + gaze * 0.12, ip, style, look)) * stays, anime);
     float lash = 0.030 + 0.030 * abs(fract(d.x * 26.0 + 0.3 * sin(d.x * 40.0)) - 0.5) * 2.0; light *= mix(inside(edge.x - d.y - lash, px * 2.0), 1.0, anime);
     if (uPhotoShow > 0.0) light.rgb *= mix(vec3(1.0), 0.30 + 1.1 * textureLod(uPicture, clamp(0.5 + q * vec2(0.5, 0.6), 0.0, 1.0), 2.0).rgb, 0.7 * uPhotoShow * (1.0 - anime));
@@ -7813,7 +8538,7 @@ vec3 eyeball(Eye e, vec2 d, vec2 edge, float px, float dive, float seed, out flo
     // The tear along the lower lid, with glints that run as the light moves.
     float tear = d.y - edge.y - 0.016, glint = smoothstep(0.62, 0.80, noise(d.x * 24.0 + uLamp.x * 9.0)); here = mix(here, mix(vec3(0.62, 0.66, 0.74), vec3(1.0), glint), inside(0.0035 - abs(tear), px) * (0.35 + 0.65 * glint));
     // The lids' own edge, the upper one heavier.
-    float pen = (d.y > 0.5 * (edge.x + edge.y) ? 0.012 : 0.0075) * max(e.art.z, 0.5);
+    float pen = (d.y > 0.5 * (edge.x + edge.y) ? 0.012 : 0.0075) * max(e.art.z, 0.5) * (1.0 + 0.6 * e.beast.x);
     here = mix(here, INK, inside(pen - within, px)); hole *= inside(within - pen, px);
     return here;
 }
@@ -7837,7 +8562,7 @@ void main() {
     for (int depth = 0; depth < 2; depth++) {
         // Which eye is this pixel in? The one it lies deepest in; a line where two meet. Outside, which lid is nearest?
         float best = -1e3, second = -1e3, close = 1e3, closeSide = 1.0, closeBrow = 0.0, closeAt = 0.0, closeSize = 1.0, closeSlant = 0.0, closeAnime = 0.0, closeWay = 1.0, closeStyle = 0.0, wing = -1.0;
-        int which = 0; vec2 pull = vec2(0.0);
+        int which = 0, closeEye = 0; vec2 pull = vec2(0.0);
         for (int i = 0; i < 7; i++) {
             vec4 seat = texelFetch(uLids, ivec2(i, 0), 0); if (seat.z < 0.03) continue;
             vec4 lid = texelFetch(uLids, ivec2(i, 1), 0), mood = texelFetch(uLids, ivec2(i, 2), 0), more = texelFetch(uLids, ivec2(i, 6), 0);
@@ -7852,7 +8577,7 @@ void main() {
             if (across > 0.0) {
                 float side = d.y > 0.5 * (edge.x + edge.y) ? 1.0 : -1.0, gone = side > 0.0 ? d.y - edge.x : edge.y - d.y;
                 if (gone > 0.0) {
-                    if (gone * seat.z < close) { close = gone * seat.z; closeSide = side; closeBrow = mood.w; closeAt = d.x / lid.x; closeSize = seat.z; closeSlant = mood.x; closeAnime = more.x; closeWay = more.y; closeStyle = more.z; }
+                    if (gone * seat.z < close) { close = gone * seat.z; closeSide = side; closeBrow = mood.w; closeAt = d.x / lid.x; closeSize = seat.z; closeSlant = mood.x; closeAnime = more.x; closeWay = more.y; closeStyle = more.z; closeEye = i; }
                     // The page is pulled with the lids, the pull dying away outwards.
                     float k1 = pow(across * (2.0 - across), 1.12), gap = 0.285 * k1 - side * (side > 0.0 ? edge.x : edge.y), k = clamp(1.0 - gone / max(0.6, 4.4 * abs(gap)), 0.0, 1.0);
                     pull += vec2(-sin(seat.w), cos(seat.w)) * side * gap * k * k * seat.z;
@@ -7896,6 +8621,8 @@ void main() {
                     if (inked && closeSide > 0.0) drawn_ = mix(drawn_, INK, inside(0.0035 - abs(g - 0.112 * sqrt(round_) - 0.02 * outer), fp) * smoothstep(0.30, 0.45, noise(closeAt * 6.0 + 9.0)));
                     here = mix(here, drawn_, closeAnime);
                 }
+                vec4 beast = texelFetch(uLids, ivec2(closeEye, 8), 0);   // an animal's eye: its coat round the lids
+                if (beast.x > 0.0 && beast.y > 0.5) here = mix(here, coat(here, int(beast.y + 0.5), closeAt, g, closeSide, round_, fp, float(closeEye)), beast.x);
                 here *= 1.0 - 0.45 * exp(-g / 0.030);
             }
         }
@@ -8589,6 +9316,11 @@ uniform vec2 uFloor;        // the floor: how far under the middle the feet stan
 uniform float uMirror;      // how plainly the floor mirrors the dancers standing on it (0: not)
 uniform float uBeams;       // beams of light through the room's haze, swinging slowly with the dance (0: none)
 uniform float uSplit;       // two lamps: how far a far dancer's two shadows part, in picture heights (0: one shadow)
+uniform sampler2D uDance;   // the rework: the dancers' joints, a row a dancer (20 across; see demo.js ShadowDance)
+uniform float uRework;      // 1: the dancers are puppets on the page's skeletons; 0: the first build's figures
+uniform vec4 uStage;        // the rework's light behind: x how blurred the crystal's picture is, in picture heights; y how bright; z a thin edge of light round a shadow; w how far the ribs shift a shadow at the glass, as a share
+uniform vec4 uLamp;         // the rework's lamp behind the dancers (Dec 30, 2026): x, y where it is (picture heights), z how near the dancers it stands (0.31: a far dancer's shadow is 1.45 times life size; nearer on the kick, so the shadows grow)
+uniform vec2 uLampLook;     // its glow seen through the glass, and how large that is (0: not seen)
 uniform vec3 uColor0;       // the palette, dark to bright
 uniform vec3 uColor1;
 uniform vec3 uColor2;
@@ -8678,6 +9410,58 @@ float figure(vec2 q, float t, float id, float many, float smoke, out vec2 hand) 
     return d;
 }
 
+// The rework's dancer. The joints of the one being drawn (gJ: head, neck, chest, pelvis, then left and right shoulder,
+// elbow, hand, hip, knee, ankle; gToe: the two toes), its looks (gLook: build, hair, clothes, how far it is turned toward
+// the glass) and its hair's and skirt's swing (gSwing).
+vec2 gJ[16]; vec4 gToe, gLook, gSwing;
+float oval(vec2 q, vec2 c, vec2 up, vec2 r) { vec2 d = q - c; d = vec2(dot(d, vec2(up.y, -up.x)), dot(d, up)); return (length(d / r) - 1.0) * min(r.x, r.y); }
+
+// How far q is from the outline (under 0: inside). q in body heights, the floor at y 0. press: a hand laid on the glass.
+float puppet(vec2 q, float press) {
+    float build = gLook.x, hair = gLook.y, wear = gLook.z, turn = 0.55 + 0.45 * gLook.w, bw = 0.92 + 0.22 * build;
+    vec2 head = gJ[0], neck = gJ[1], chest = gJ[2], pel = gJ[3], hu = normalize(head - neck), hs = vec2(hu.y, -hu.x);
+    float loose = wear == 3.0 ? 1.22 : 1.0;
+    // The head (a jaw narrower than the skull), the neck, the shoulders, and a trunk that narrows to the waist and widens to the hips.
+    float d = oval(q, head + hu * 0.004, hu, vec2(0.050, 0.064));
+    d = smin(d, oval(q, head - hu * 0.022, hu, vec2(0.040, 0.050)), 0.012);
+    d = smin(d, seg(q, neck - hu * 0.012, head - hu * 0.03, 0.0205), 0.012);
+    d = smin(d, seg(q, gJ[4], gJ[5], 0.033 * loose), 0.022);
+    vec2 waist = mix(chest, pel, 0.6);
+    d = smin(d, taper(q, mix(chest, neck, 0.25), waist, 0.080 * bw * turn * loose, (0.050 + 0.012 * build) * turn * loose), 0.03);
+    d = smin(d, taper(q, waist, pel - vec2(0.0, 0.03), (0.050 + 0.012 * build) * turn * loose, (0.068 + 0.014 * build) * turn), 0.03);
+    // Hair: short; tied up in a bun; long, swinging after the head; a tail to one side; a round cloud of curls; a cap with a peak.
+    if (hair == 1.0) d = smin(d, length(q - head - hu * 0.078) - 0.027, 0.012);
+    else if (hair == 2.0) d = smin(d, taper(q, head + hu * 0.012, head + vec2(gSwing.x, -0.165), 0.060, 0.046), 0.02);
+    else if (hair == 3.0) { vec2 a = head + hu * 0.05 + hs * 0.035, b = a + hs * 0.055 + vec2(gSwing.x * 0.6, -0.03); d = smin(d, taper(q, a, b, 0.022, 0.018), 0.012); d = smin(d, taper(q, b, b + vec2(gSwing.x * 1.6, -0.11), 0.018, 0.008), 0.01); }
+    else if (hair == 4.0) d = smin(d, length(q - head - hu * 0.016) - 0.086, 0.02);
+    else if (hair == 5.0) { d = smin(d, oval(q, head + hu * 0.03, hu, vec2(0.056, 0.046)), 0.008); d = smin(d, seg(q, head + hu * 0.022 + hs * 0.03, head + hu * 0.016 + hs * 0.118, 0.0085), 0.008); }
+    // Clothes: fitted; a skirt that swings after the hips; wide trouser legs; a loose top; a long dress.
+    if (wear == 1.0 || wear == 4.0) {
+        float len = wear == 1.0 ? 0.20 : 0.37, flare = wear == 1.0 ? 0.155 : 0.135;
+        vec2 hem = pel + vec2(gSwing.y * (wear == 1.0 ? 1.0 : 1.6), -len);
+        d = smin(d, max(taper(q, pel + vec2(0.0, 0.03), hem, 0.062 * turn, flare * (0.7 + 0.3 * turn)), hem.y + 0.035 + 0.008 * sin(q.x * 46.0 + gSwing.y * 60.0) - q.y), 0.025);
+    }
+    for (int k = 0; k < 2; k++) {
+        vec2 sh = gJ[4 + k], el = gJ[6 + k], ha = gJ[8 + k], hip = gJ[10 + k], kn = gJ[12 + k], an = gJ[14 + k], toe = k == 0 ? gToe.xy : gToe.zw;
+        // An arm, and a hand that is a hand: a palm, the fingers together, a thumb. Laid on the glass, the fingers spread.
+        d = smin(d, taper(q, sh, el, 0.030 * bw * loose, 0.0235 * loose), 0.02);
+        d = smin(d, taper(q, el, ha, 0.0235 * loose, 0.0165), 0.014);
+        vec2 al = normalize(ha - el), sd = vec2(-al.y, al.x) * (k == 0 ? -1.0 : 1.0);
+        float open = k == 1 ? press : 0.0;
+        d = smin(d, taper(q, ha, ha + al * 0.030, 0.0185, 0.0205), 0.008);
+        if (open > 0.05) {
+            for (int f = 0; f < 4; f++) { float fa = (float(f) - 1.5) * 0.30 * open; d = smin(d, seg(q, ha + al * 0.03, ha + al * 0.03 + (al * cos(fa) + sd * sin(fa)) * 0.046, 0.0068), 0.005); }
+        } else d = smin(d, taper(q, ha + al * 0.03, ha + al * 0.066, 0.0195, 0.012), 0.008);
+        d = smin(d, seg(q, ha + al * 0.012 - sd * 0.012, ha + al * 0.034 - sd * (0.030 + 0.012 * open), 0.0072), 0.006);
+        // A leg and a foot.
+        float cuff = wear == 2.0 ? 0.056 : 0.027, calf = wear == 2.0 ? 0.045 : 0.041;
+        d = smin(d, taper(q, hip, kn, (0.058 + 0.01 * build) * (0.7 + 0.3 * turn), calf + 0.002), 0.028);
+        d = smin(d, taper(q, kn, an, calf, cuff), 0.018);
+        d = smin(d, taper(q, an - vec2(0.0, 0.012), toe, 0.021, 0.015), 0.012);
+    }
+    return d;
+}
+
 void main() {
     float aspect = uRes.x / uRes.y;
     vec2 p = (vUV - 0.5) * vec2(aspect, 1.0);
@@ -8703,20 +9487,57 @@ void main() {
         float down = max(dot(rel, way), 0.0), side = dot(rel, vec2(-way.y, way.x)), wide = 0.03 + 0.16 * down;
         light += (k == 0 ? uColor3 : uColor2) * uBeams * 0.45 * exp(-side * side / (wide * wide)) * exp(-down * 0.9) * smoothstep(0.0, 0.15, down);
     }
+    // The rework's lamp is the crystal, hung in the room behind the dancers: a core of light with six soft rays, seen through
+    // the glass. It moves; its brightness does not follow the music. A dancer in front of it blocks it.
+    if (uRework > 0.5 && uLampLook.x > 0.0) {
+        vec2 ld = lp - uLamp.xy; float lr = length(ld), big = max(uLampLook.y, 0.01);
+        float rays = pow(abs(cos(atan(ld.y, ld.x) * 3.0 + uClock * 0.05)), 24.0) * exp(-lr / (big * 3.0));
+        light += mix(uColor3, vec3(1.0), 0.6) * uLampLook.x * (exp(-lr * lr / (big * big)) + 0.35 * rays + 0.25 * exp(-lr / (big * 2.5)));
+    }
     vec3 behind = vec3(0.0);
     for (int k = 0; k < 8; k++) {
-        float a = 6.2832 * (g1 + float(k) / 8.0), r = 0.075 * sqrt((float(k) + g2) / 8.0);
+        float a = 6.2832 * (g1 + float(k) / 8.0), r = (uRework > 0.5 ? uStage.x : 0.075) * sqrt((float(k) + g2) / 8.0);
         behind += texture(uLens, clamp(vUV + vec2(shift * 2.0 / aspect, 0.0) + vec2(cos(a) / aspect, sin(a)) * r, 0.0, 1.0)).rgb;
     }
-    light = mix(light, light * 0.45 + behind / 8.0, uPictureIn);
+    light = mix(light, light * 0.45 + behind / 8.0 * (uRework > 0.5 ? uStage.y : 1.0), uPictureIn);
     light *= 1.0 - 0.32 * min(dot(p, p), 1.0);
     light *= mix(1.0 - uFloor.y, 1.0, smoothstep(-0.035, 0.05, p.y + uFloor.x));     // the floor they stand on, darker than the lit wall
 
     // The dancers' shadows. Two lamps of different colours light the room, so each dancer throws two shadows:
     // one on another at the glass, and parting the further back the dancer is, each filled with the other lamp's colour.
     float shadeA = 0.0, shadeB = 0.0; int n = int(clamp(uDancers, 1.0, 8.0));
+    float edge = 0.0;
+    if (uRework > 0.5) {
+        for (int i = 0; i < 8; i++) {
+            if (i >= n) break;
+            vec4 place = texelFetch(uDance, ivec2(18, i), 0), more = texelFetch(uDance, ivec2(19, i), 0);      // place: across (in picture widths), how far back, how high off the floor, a hand on the glass
+            float z = place.y, press = uPress * place.w, smoke = more.w;
+            // The shadow is thrown from the lamp: the further back the dancer, the larger it is and the further it moves
+            // across the glass as the lamp swings; as the lamp comes nearer on the kick, the far shadows grow.
+            float grow = 1.0 / max(1.0 - z * uLamp.z, 0.25);
+            float size = uSize * more.z * grow, blur = mix(uBlurNear, uBlurFar, z) * (1.0 + 5.0 * smoke);
+            vec2 q = (p + vec2(shift * (uStage.w + 1.6 * z), 0.0) - vec2(uLamp.x + (place.x * aspect - uLamp.x) * grow, -uFloor.x)) / size;
+            float under = step(q.y, 0.0), mirrored = mix(1.0, uMirror * exp(-abs(q.y) * 4.0), under);
+            q.y = abs(q.y) - place.z * (1.0 - under);
+            float apart = uSplit * z / size;
+            if (abs(q.x) > 0.80 + apart || q.y > 1.5) continue;      // nowhere near this dancer
+            // Smoke: the shadow wavers and thins as one person leaves it and another gathers.
+            q.x += smoke * 0.09 * sin(q.y * 7.0 - uTime * 1.3 + float(i) * 2.0) * smoothstep(0.0, 1.0, q.y);
+            for (int j = 0; j < 16; j++) gJ[j] = texelFetch(uDance, ivec2(j, i), 0).xy;
+            gToe = texelFetch(uDance, ivec2(16, i), 0); gLook = texelFetch(uDance, ivec2(17, i), 0); gSwing = vec4(more.xy, 0.0, 0.0);
+            float dA = puppet(q + vec2(apart, 0.0), press) * size, hand = length(q - gJ[9] - vec2(0.0, 0.03));
+            float soft = blur * mix(1.0, 0.25, press * smoothstep(0.22, 0.0, hand));
+            float dither = (g1 - 0.5) * soft * uGrain, dark = uDark * mix(1.0, 0.6, z) * mirrored * (1.0 - 0.55 * smoke);
+            float sA = smoothstep(soft, -soft, dA + dither) * dark, sB = sA;
+            if (apart > 0.004) sB = smoothstep(soft, -soft, puppet(q - vec2(apart, 0.0), press) * size + dither) * dark;
+            shadeA = 1.0 - (1.0 - shadeA) * (1.0 - sA);
+            shadeB = 1.0 - (1.0 - shadeB) * (1.0 - sB);
+            // The light gets round a body's edge: a thin band of it just outside the shadow, plainest at the glass.
+            edge = max(edge, exp(-max(dA, 0.0) / (0.012 + 2.0 * soft)) * step(0.0, dA) * (1.0 - 0.7 * z) * (1.0 - under) * (1.0 - smoke));
+        }
+    }
     for (int i = 0; i < 8; i++) {
-        if (i >= n) break;
+        if (i >= n || uRework > 0.5) break;
         float id = float(i), h = hash1(id + 3.0), h2 = hash1(id + 11.0);
         float t = uClock * (0.85 + 0.3 * h) + h * 40.0;
         // A hand laid on the glass, now and then: the dancer comes up to it, and the hand shows sharp.
@@ -8747,6 +9568,7 @@ void main() {
     // Each lamp's share of the light, colour by colour; where one lamp is blocked the other's colour is left.
     vec3 lampA = max(mix(vec3(dot(uColor2, vec3(0.3333))), uColor2, 1.5), 0.0) + 0.06, lampB = max(mix(vec3(dot(uColor3, vec3(0.3333))), uColor3, 1.5), 0.0) + 0.06;
     vec3 c = light * (lampA * (1.0 - shadeA) + lampB * (1.0 - shadeB)) / (lampA + lampB) + uColor0 * 0.05 * max(shadeA, shadeB);
+    c += light * uStage.z * edge * (1.0 - max(shadeA, shadeB));
 
     // This side of the glass: each rib's lit and shaded edge, the frosting's grain, and a soft band of the room's light.
     c *= 1.0 + uRibs * (0.07 * smoothstep(0.30, 0.5, rib) - 0.09 * smoothstep(0.30, 0.5, -rib));
@@ -8771,8 +9593,15 @@ uniform vec4 uGem;          // the crystal: how far ahead of the camera it float
 uniform vec4 uLook;         // the lens, the haze's thickness, the floor's gloss, the ceiling lamps' brightness
 uniform vec4 uGlow;         // the neon tubes' brightness, the lamps' size, how much light a mirror keeps at each bounce, floor tiles along one mirror
 uniform vec2 uFinish;       // how bright the whole is, and lines of sight per pixel (1, or 4 for smooth edges)
+uniform sampler2D uMaze;    // the maze, one dot a cell: red a mirror wall on the cell's +x edge, green one on its +z edge
+uniform vec4 uMazeOn;       // x 1: the maze (0: the straight hall), y how many cells it is each way (then it comes round), z a cell's size, w how many times a line of sight may go from mirror to mirror
+uniform vec2 uAt;           // where the walker is in the maze (x and z)
+uniform vec3 uGemAt;        // where the crystal floats in the maze
+uniform vec4 uBulbs;        // (Dec 30, 2026) the string of bulbs round every mirror: x their light (0: none), y how far the lit ones have run round the frame (in bulbs; it runs on with the beat), z a bulb's spacing (a share of a cell), w its size (a share of the spacing)
+uniform vec4 uDoor;         // the mirror that is sinking into the floor: its cell (x, z), which edge of it (0 its +x edge, 1 its +z edge), how far it has sunk (0 to 1)
 
 const int BOUNCES = 6;      // how many times a line of sight goes from mirror to mirror before it is lost in the haze
+const int STEPS = 8;        // how many cells of the maze a line of sight crosses before it is lost in the haze
 
 vec4 hash4(vec2 p) { vec4 q = fract(vec4(p.xyxy) * vec4(0.1031, 0.1030, 0.0973, 0.1099)); q += dot(q, q.wzxy + 33.33); return fract((q.xxyz + q.yzzw) * q.zywx); }
 
@@ -8873,6 +9702,118 @@ vec3 hall(vec3 ro, vec3 rd, float aspect) {
     return col + thru * haze;
 }
 
+// The maze. A cell's walls; the neon tube on the post at a corner of four cells; the light at a matte place.
+vec4 cellOf(vec2 c) { return texelFetch(uMaze, ivec2(mod(c, uMazeOn.y)), 0); }
+vec3 tubeAt(vec2 corner) {
+    float h = hash4(mod(corner, uMazeOn.y) + vec2(3.0, 11.0)).x; vec3 c = h < 0.34 ? uColor1 : h < 0.67 ? uColor2 : uColor3;
+    return max(mix(vec3(dot(c, vec3(0.3333))), c, 1.4), 0.0) + 0.04;
+}
+vec3 mazeLight(vec3 p) {
+    float S = uMazeOn.z; vec2 c = floor(p.xz / S);
+    vec3 d = vec3((c.x + 0.5) * S, uHall.y, (c.y + 0.5) * S) - p, sum = lampColor() / (1.0 + 1.6 * dot(d, d));
+    for (int i = 0; i < 4; i++) {
+        vec2 k = c + vec2(float(i & 1), float(i >> 1)), e = k * S - p.xz;
+        sum += uGlow.x * 0.5 * tubeAt(k) / (1.0 + 5.0 * dot(e, e));
+    }
+    return sum + mix(vec3(1.0, 0.85, 0.6), uColor3, 0.3) * uBulbs.x * 0.05;          // the bulbs round the mirrors light the room a little, evenly
+}
+
+// What one line of sight sees in the maze: it crosses the cells to the first mirror wall, and each mirror bends it its own way.
+vec3 maze(vec3 ro, vec3 rd, float aspect) {
+    float S = uMazeOn.z, H = uHall.y, glass = uHall.w, thru = 1.0;
+    vec3 col = vec3(0.0), haze = uColor0 * 0.22 + uColor1 * 0.03;
+    vec2 flip = vec2(1.0); float calm = 1.0; int most = int(uMazeOn.w + 0.5);
+    // (One way out of each loop, at its top, and no jumping on inside it, as in the hall.)
+    for (int b = 0; b < BOUNCES; b++) {
+        if (thru <= 0.0 || b >= most) break;
+        float rx = abs(rd.x) < 1e-5 ? 1e-5 : rd.x, ry = abs(rd.y) < 1e-5 ? 1e-5 : rd.y, rz = abs(rd.z) < 1e-5 ? 1e-5 : rd.z;
+        float tf = ((ry > 0.0 ? H : -H) - ro.y) / ry;
+        vec2 cell = floor(ro.xz / S), go = vec2(rx > 0.0 ? 1.0 : -1.0, rz > 0.0 ? 1.0 : -1.0);
+        vec2 tNext = ((cell + max(go, 0.0)) * S - ro.xz) / vec2(rx, rz), tStep = S / abs(vec2(rx, rz));
+        float tw = 1e9; bool onX = true, met = false; vec2 keeper = cell;
+        for (int s = 0; s < STEPS; s++) {
+            if (!met) {
+                bool xs = tNext.x < tNext.y; float th = xs ? tNext.x : tNext.y;
+                if (th > tf) met = true;                             // the floor or the ceiling comes first
+                else {
+                    // The wall on the edge it is about to cross is kept by the cell on the lower side of that edge.
+                    vec2 k = xs ? vec2(cell.x + min(go.x, 0.0), cell.y) : vec2(cell.x, cell.y + min(go.y, 0.0));
+                    vec4 m = cellOf(k); bool wall = (xs ? m.r : m.g) > 0.5;
+                    // The mirror that is sinking into the floor lets a line of sight over its top.
+                    vec2 dk = mod(k, uMazeOn.y) - uDoor.xy;
+                    if (wall && uDoor.w > 0.0 && dot(dk, dk) < 0.25 && (xs ? uDoor.z < 0.5 : uDoor.z > 0.5) && ro.y + rd.y * th > H * (1.0 - 2.0 * uDoor.w)) wall = false;
+                    if (wall) { met = true; tw = th; onX = xs; keeper = k; }
+                    else if (xs) { cell.x += go.x; tNext.x += tStep.x; }
+                    else { cell.y += go.y; tNext.y += tStep.y; }
+                }
+            }
+        }
+        float t = met ? min(tw, tf) : min(min(tNext.x, tNext.y), tf);
+        // The crystal, floating on ahead: it faces every line of sight, so each mirror shows it whole.
+        float tc = dot(uGemAt - ro, rd);
+        if (tc > 0.05 && tc < t) {
+            vec3 pc = ro + rd * tc - uGemAt, right = normalize(vec3(rd.z, 0.0, -rd.x) + vec3(1e-5, 0.0, 0.0)), upv = cross(rd, right);
+            vec2 g = vec2(dot(pc, right), dot(pc, upv)) * flip / (2.0 * uGem.y) * uGem.z;
+            if (abs(g.x) < 0.5 * aspect && abs(g.y) < 0.5) {
+                vec4 c = textureLod(uCrystal, vec2(g.x / aspect, g.y) + 0.5, 0.0); float a = c.a * uGem.w;
+                col += thru * exp(-uLook.y * tc) * c.rgb * a; thru *= 1.0 - a;
+            }
+        }
+        float keep = exp(-uLook.y * t); col += thru * (1.0 - keep) * haze; thru *= keep;
+        vec3 p = ro + rd * t;
+        if (!met) {
+            col += thru * haze; thru = 0.0;                          // too far through the maze: lost in the haze
+        } else if (tw < tf) {
+            float side = onX ? go.x : go.y, u = ((onX ? p.z / S - keeper.y : p.x / S - keeper.x) - 0.5) * 2.0, v = p.y / H;
+            if (abs(u) < glass && v > -0.84 && v < 0.9) {
+                // A mirror: the line of sight goes on, bent by this mirror's own shape, less each time.
+                float id = mod(keeper.x * 61.0 + keeper.y * 17.0 + (onX ? 0.0 : 7.0), 4096.0);
+                vec2 uv = vec2(u / glass, (v - 0.03) / 0.87), tb = bend(id, side, uv) * calm; calm *= 0.6;
+                vec3 n = onX ? normalize(vec3(-side, tb.y, tb.x)) : normalize(vec3(tb.x, tb.y, -side));
+                float edge = max(abs(uv.x), abs(uv.y)); col += thru * (uColor3 * 0.5 + 0.2) * 0.10 * smoothstep(0.955, 0.99, edge);
+                // (Dec 30, 2026) A carnival mirror: a string of bulbs round its frame. One in four is lit at a time and the lit
+                // ones run round the frame with the beat, each mirror out of step with the next; the same number are lit at
+                // every moment, so the light moves and never pumps.
+                if (uBulbs.x > 0.0) {
+                    vec2 inFrom = (1.0 - abs(uv)) * vec2(glass * S * 0.5, 0.87 * H);
+                    bool onSide = inFrom.x < inFrom.y;
+                    float din = onSide ? inFrom.x : inFrom.y, along = onSide ? uv.y * 0.87 * H : uv.x * glass * S * 0.5;
+                    float pitch = max(uBulbs.z * S, 1e-3), kb = floor(along / pitch), fb = (fract(along / pitch) - 0.5) * pitch;
+                    float dist = length(vec2(din - pitch * 0.6, fb)), rad = pitch * uBulbs.w;
+                    float run = fract((kb * (onSide ? -sign(uv.x) : sign(uv.y)) + id * 0.37 - uBulbs.y) * 0.25);
+                    float lit = smoothstep(0.0, 0.12, run) * smoothstep(0.5, 0.3, run);
+                    col += thru * mix(vec3(1.0, 0.85, 0.6), uColor3, 0.3) * uBulbs.x * (0.1 + 0.9 * lit) * (smoothstep(rad, rad * 0.5, dist) + 0.3 * exp(-dist * dist / (rad * rad * 5.0)));
+                }
+                rd = reflect(rd, n);
+                if (onX) { if (rd.x * side > -0.02) rd.x = -0.02 * side; } else { if (rd.z * side > -0.02) rd.z = -0.02 * side; }
+                rd = normalize(rd);
+                ro = p - (onX ? vec3(side, 0.0, 0.0) : vec3(0.0, 0.0, side)) * 1e-3; thru *= uGlow.z; flip.x = -flip.x;
+            } else {
+                // The post at the corner, with its neon tube; and the frame above and below the glass.
+                float off = (1.0 - abs(u)) * 0.5 * S, far = u > 0.0 ? 1.0 : 0.0;
+                vec3 tube = tubeAt(onX ? vec2(keeper.x + 1.0, keeper.y + far) : vec2(keeper.x + far, keeper.y + 1.0));
+                float lit = smoothstep(0.040, 0.026, off) * step(abs(v), 0.93);
+                col += thru * (vec3(0.035, 0.035, 0.04) * mazeLight(p) + tube * uGlow.x * (lit * 1.6 + 0.35 * exp(-off * 16.0)));
+                thru = 0.0;
+            }
+        } else if (ry < 0.0) {
+            // The floor: polished tiles. It mirrors the maze, more so at a low angle.
+            float ts = S / max(2.0 * floor(uGlow.w * 0.5 + 0.5), 2.0); vec2 tile = floor(p.xz / ts);
+            float chk = mod(tile.x + tile.y, 2.0), soft = exp(-0.09 * t);
+            vec3 albedo = mix(vec3(0.07), mix(vec3(0.02), vec3(0.2, 0.19, 0.18), chk), soft);
+            col += thru * albedo * mazeLight(p);
+            float graze = 1.0 - abs(rd.y); thru *= uLook.z * (0.18 + 0.82 * graze * graze * graze);
+            rd.y = -rd.y; ro = p + vec3(0.0, 1e-3, 0.0); flip.y = -flip.y;
+        } else {
+            // The ceiling: dark, with a round lamp over the middle of each cell.
+            float away = length(p.xz - (floor(p.xz / S) + 0.5) * S);
+            col += thru * (vec3(0.02) * mazeLight(p) + lampColor() * (2.2 * smoothstep(uGlow.y, uGlow.y * 0.8, away) + 0.5 * exp(-away * away / (uGlow.y * uGlow.y * 6.0))));
+            thru = 0.0;
+        }
+    }
+    return col + thru * haze;
+}
+
 void main() {
     float aspect = uRes.x / uRes.y;
     int rays = uFinish.y > 1.5 ? 4 : 1;
@@ -8886,7 +9827,8 @@ void main() {
         float cr = cos(uHead.w), sr = sin(uHead.w); rd.xy = vec2(rd.x * cr - rd.y * sr, rd.x * sr + rd.y * cr);
         float cp = cos(uHead.z), sp = sin(uHead.z); rd.yz = vec2(rd.y * cp + rd.z * sp, rd.z * cp - rd.y * sp);
         float cy = cos(uHead.y), sy = sin(uHead.y); rd.xz = vec2(rd.x * cy + rd.z * sy, rd.z * cy - rd.x * sy);
-        sum += hall(vec3(uHead.x, 0.0, uWalk.x), rd, aspect);
+        if (uMazeOn.x > 0.5) sum += maze(vec3(uAt.x + uHead.x * cy, 0.0, uAt.y - uHead.x * sy), rd, aspect);
+        else sum += hall(vec3(uHead.x, 0.0, uWalk.x), rd, aspect);
     }
     vec3 c = sum / float(rays) * uFinish.x;
     // A soft shoulder, so the lamps and the tubes keep their colour.
@@ -8950,6 +9892,8 @@ uniform float uFromPicture; // how much of a tip's colour is the picture's there
 uniform float uTip;         // the tips' brightness
 uniform float uMote;        // the motes' brightness
 uniform float uMaxPoint;    // the largest point the graphics chip draws, in pixels
+uniform vec3 uRideWay;      // the leading cable's path: x how far out it starts, in bundle sizes; y how far it winds sideways on its way in; z how far up and down
+uniform vec4 uRide;         // the ride: x how much of the tree is still drawn back into the crystal (0: all of it is out), y how much the leading cable shows (0: none), z how far it has grown toward the crystal (0 its far end, 1 there), w the side it comes from, radians
 
 out vec3 vColor;
 out vec4 vAt;               // x along the strand (0 the root, 1 the tip), y across it (-1 to 1), z the strand's place in its pulses, w how thick (0 fine, 1 a cable)
@@ -8957,6 +9901,7 @@ out vec2 vSeen;             // x its light after distance and thinness; y how fa
 out float vBlur;            // how far out of focus (0 sharp, 1 a full disc)
 
 const float HUB = 0.1;      // the strands start this far from the middle, inside the crystal
+const float SPRIGS = 48.0;  // the leading cable and the sprigs along it are the first strands
 
 float hash1(float n) { return fract(sin(n * 127.1) * 43758.5453); }
 vec2 turned(vec2 p, float a) { float c = cos(a), s = sin(a); return vec2(c * p.x - s * p.y, s * p.x + c * p.y); }
@@ -8984,11 +9929,38 @@ vec3 rootWay(float i) {
     return normalize(vec3(ring * cos(round), up * (1.0 - 0.94 * uForm.y), ring * sin(round)) + vec3(0.0, 1e-5, 0.0));
 }
 
+// The leading cable's path, u along it (0 its far end, 1 the crystal): it winds a little on its way in.
+vec3 leaderAt(float u) {
+    float w = uRide.w, left = 1.0 - u;
+    vec3 from = normalize(vec3(cos(w), 0.22, sin(w))), side = normalize(cross(from, vec3(0.0, 1.0, 0.0))), up = cross(side, from);
+    return from * (HUB + uRideWay.x * left) + (side * uRideWay.y * sin(u * 7.5 + w) + up * uRideWay.z * sin(u * 5.0 + 1.0 + w)) * left;
+}
+bool leading(float i) { return uRide.y > 0.0 && i < 0.5; }
+bool onLead(float i) { return uRide.y > 0.0 && i < SPRIGS; }
+// How far the tree has grown out of the crystal, for strand i: some are ahead of others.
+float sproutOf(float i) { float g = clamp((1.0 - uRide.x) * 1.4 - 0.4 * hash1(i * 3.1 + 9.2), 0.0, 1.0); return g * g * (3.0 - 2.0 * g); }
+// A sprig leaves the cable once the cable has grown past its place.
+float sprigGrown(float i) { float g = clamp((uRide.z - (0.04 + 0.92 * hash1(i + 1.7))) / 0.05, 0.0, 1.0); return g * g * (3.0 - 2.0 * g); }
+vec3 sprigAt(float i, float s) {
+    float h1 = hash1(i + 1.7), h2 = hash1(i * 3.1 + 9.2), h3 = hash1(i * 7.3 + 4.4), f = flexAt(s);
+    float u = 0.04 + 0.92 * h1;
+    vec3 root = leaderAt(u), ahead = normalize(leaderAt(u + 0.02) - root + vec3(1e-5));
+    vec3 side = normalize(cross(ahead, vec3(0.31, 1.0, 0.17)) + vec3(1e-5)), side2 = cross(ahead, side);
+    vec3 off = side * cos(h2 * 6.283) + side2 * sin(h2 * 6.283);
+    float len = (0.22 + 0.4 * h3) * sprigGrown(i) * (1.0 + uMove.z * f);
+    vec3 p = root + (off * s + ahead * 0.55 * s * s) * len;          // out from the cable, bending the way it grows
+    p += off * uMove.x * f * len * s;                                // a kick bows it out, and the bow travels to its tip
+    return p + side * sin(s * 5.0 - uTime * 0.7 + h1 * 6.283) * 0.06 * len * s;
+}
+
 // Where strand i is, s along it (0 the root, 1 the tip), in bundle sizes from the crystal's middle.
 vec3 strandAt(float i, float s, vec3 way) {
+    // The leading cable: its points lie closer together toward its growing end, where the camera is.
+    if (leading(i)) return leaderAt(uRide.z * (1.0 - pow(1.0 - clamp(s, 0.0, 1.0), 2.2)));
+    if (onLead(i)) return sprigAt(i, s);
     float h1 = hash1(i + 1.7), h2 = hash1(i * 3.1 + 9.2), h3 = hash1(i * 7.3 + 4.4);
     float f = flexAt(s), calm = 1.0 - uBurst;
-    float len = uForm.z * (0.65 + 0.7 * h1) * (1.0 + uMove.z * f + 0.6 * uBurst);
+    float len = uForm.z * (0.65 + 0.7 * h1) * (1.0 + uMove.z * f + 0.6 * uBurst) * sproutOf(i);      // the tree grows out of the crystal
     vec3 p = way * (HUB + len * s);
     // It winds round the middle, more toward its tip.
     p.xz = turned(p.xz, uForm2.x * s * s * (0.6 + 0.8 * h2) * calm);
@@ -9040,7 +10012,8 @@ void main() {
     vec3 A = seen(P);
     float size = uZoom * uDist / A.z;                        // nearer things are larger
     float blur = clamp(abs(A.z - uFocus.x) * uFocus.y, 0.0, 1.0);
-    float r = uTipSize * size * (mote ? 0.5 : 1.0) * (0.7 + 0.6 * hash1(i * 9.1 + 0.4));
+    bool lead = !mote && leading(i);
+    float r = uTipSize * size * (mote ? 0.5 : 1.0) * (lead ? 3.2 : 0.7 + 0.6 * hash1(i * 9.1 + 0.4));
     float R = r * (1.0 + uBokeh * blur);
     gl_PointSize = clamp(2.0 * R * uView.y, 1.5, uMaxPoint);
     gl_Position = placed(A.xy);
@@ -9052,7 +10025,9 @@ void main() {
     float fog = clamp(1.0 - uFog * (A.z - uDist + 1.0) * 0.5, 0.15, 1.0);
     // A point out of focus spreads its light over its disc.
     float spread = pow(r * r / max(R * R, 1e-9), uFocus.z);
-    vColor = own * (mote ? uMote : uTip * (0.35 + 0.65 * reach)) * fog * spread;
+    bool ours = !mote && onLead(i);
+    float grown = mote ? 1.0 : lead ? uRide.y : ours ? uRide.y * sprigGrown(i) : sproutOf(i);       // a tip is lit once its strand is there
+    vColor = own * (mote ? uMote : uTip * (lead ? 1.6 : 0.35 + 0.65 * reach)) * grown * (ours ? 1.0 : fog) * spread;
     vAt = vec4(1.0, 0.0, run, mote ? 0.0 : 1.0);
     vSeen = vec2(1.0, smoothstep(0.0, 0.25, uDist - A.z) * smoothstep(0.3, 0.6, length(P)));
     vBlur = blur;
@@ -9068,8 +10043,9 @@ void main() {
     vec2 across = long2 > 1e-6 ? vec2(-along.y, along.x) / long2 : vec2(0.0, 1.0);
     float size = uZoom * uDist / A.z;
     float blur = clamp(abs(A.z - uFocus.x) * uFocus.y, 0.0, 1.0);
-    float cable = step(hash1(i * 5.7 + 2.2), uCables);
-    float w = uWidth * size * (1.0 + 3.0 * cable) * (0.7 + 0.6 * hash1(i * 2.3 + 6.1));
+    bool lead = leading(i);
+    float cable = lead ? 1.0 : step(hash1(i * 5.7 + 2.2), uCables);
+    float w = uWidth * size * (1.0 + 3.0 * cable) * (lead ? 2.2 : 0.7 + 0.6 * hash1(i * 2.3 + 6.1));
     float wide = w * (1.0 + 0.5 * uBokeh * blur);            // out of focus a strand is wider and fainter
     float drawn = max(wide, 0.8 / uView.y);                  // never under a pixel wide: fainter instead, so it does not crawl
     gl_Position = placed(A.xy + across * edge * drawn * 1.5);
@@ -9077,7 +10053,7 @@ void main() {
     vColor = wheel(atan(way.z, way.x) / 6.28318 * uBands + uColorTurn + 0.1 * hash1(i * 7.3 + 4.4) + 0.2 * way.y);
     float fog = clamp(1.0 - uFog * (A.z - uDist + 1.0) * 0.5, 0.15, 1.0);
     vAt = vec4(s, edge, uTravel * (0.8 + 0.4 * h1) + h1 * 7.0, cable);
-    vSeen = vec2(fog * w / drawn, smoothstep(0.0, 0.25, uDist - A.z) * smoothstep(0.3, 0.6, length(P)));
+    vSeen = vec2((lead ? 1.5 * uRide.y : onLead(i) ? uRide.y : fog) * w / drawn, smoothstep(0.0, 0.25, uDist - A.z) * smoothstep(0.3, 0.6, length(P)));
     vBlur = blur;
 #endif
 }
@@ -9182,6 +10158,178 @@ void main() {
 `;
 
 // garden_vertex.glsl and garden_point.glsl (D89): the Garden scene's plants, points of light (shaders/, word for word).
+// garden_back.glsl: the Garden's ground, a bed of forest floor with a cut rim, mist and far trunks (Dec 30, 2026).
+const GARDEN_BACK = HEAD + `
+uniform float uBack;        // the picture behind: in the mist over the ground (uBed.x 0: the whole backdrop)
+uniform float uAir;         // the crystal's light in the air round it
+uniform float uColorTurn;   // the colours' turn
+uniform float uYaw;         // the camera's way round the garden, radians
+uniform float uPitch;       // how far above it looks down from, radians
+uniform float uDist;        // how far the camera is from the crystal, in picture heights
+uniform float uZoom;        // the lens: the crystal's size in the picture
+uniform float uReach;       // the garden's size, in picture heights, at zoom 1
+uniform vec2 uCentre;       // where the crystal stands, in picture heights from the middle
+uniform vec4 uLife;         // z the garden's radius, w how far under the crystal the ground lies
+uniform vec4 uBed;          // x 1: the ground is drawn, y the bed's radius in garden radii, z how high its cut rim stands over the forest floor round it, w how strongly the crystal lights the ground
+uniform vec4 uFloor;        // x how much of the ground is moss, y how many fallen leaves, z the mist, w the far trunks
+uniform float uMoon;        // the light from above that is on everything
+uniform vec3 uColor1;
+uniform vec3 uColor2;
+uniform vec3 uColor3;
+uniform sampler2D uLight;   // the plants' light behind the crystal, added up
+uniform vec3 uTone;         // x 1 when uLight is there; y how fast the light fills up; z how far the hottest light goes toward white
+
+vec3 toned(vec3 light) {
+    float most = max(max(light.r, light.g), light.b);
+    if (most <= 1e-5) return vec3(0.0);
+    vec3 kept = light * ((1.0 - exp(-most * uTone.y)) / most);
+    return mix(kept, 1.0 - exp(-light * uTone.y), uTone.z) * uTone.x;
+}
+
+// Numbers of chance from a place (no sines: see garden_vertex.glsl h3).
+float h21(vec2 p) { vec3 a = fract(vec3(p.xyx) * 0.1031); a += dot(a, a.yzx + 33.33); return fract((a.x + a.y) * a.z); }
+vec2 h22(vec2 p) { vec3 a = fract(vec3(p.xyx) * vec3(0.1031, 0.1030, 0.0973)); a += dot(a, a.yzx + 33.33); return fract((a.xx + a.yz) * a.zy); }
+float soft(vec2 p) {
+    vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
+    return mix(mix(h21(i), h21(i + vec2(1.0, 0.0)), f.x), mix(h21(i + vec2(0.0, 1.0)), h21(i + vec2(1.0, 1.0)), f.x), f.y);
+}
+float cloud(vec2 p) { return 0.5 * soft(p) + 0.25 * soft(p * 2.03 + 17.1) + 0.125 * soft(p * 4.1 + 51.7) + 0.0625 * soft(p * 8.3 + 9.2); }
+
+// The forest floor at a place on the ground: soil, cushions of moss, fallen leaves, pebbles. high: its relief, 0 to 1.
+vec3 forestFloor(vec2 x, out float high) {
+    float big = cloud(x * 1.7 + 3.0), fine = cloud(x * 9.0), grit = soft(x * 46.0);
+    vec3 col = mix(vec3(0.050, 0.034, 0.022), vec3(0.105, 0.072, 0.045), fine) * (0.75 + 0.5 * grit);
+    high = 0.35 * fine + 0.1 * grit;
+    float mossAt = smoothstep(0.62 - 0.4 * uFloor.x, 0.74 - 0.4 * uFloor.x, big + 0.25 * (fine - 0.5));
+    float fuzz = soft(x * 70.0) * soft(x * 31.0 + 9.0);
+    col = mix(col, mix(vec3(0.022, 0.055, 0.016), vec3(0.085, 0.150, 0.040), min(fuzz * 1.6 + 0.25 * fine, 1.0)), mossAt);
+    high = mix(high, 0.5 + 0.3 * big + 0.2 * fuzz, mossAt);
+    // Fallen leaves: at most one to a square of two grids, each turned its own way, with a midrib; fewer on the moss.
+    for (int layer = 0; layer < 2; layer++) {
+        vec2 g = x * (layer == 0 ? 9.0 : 14.0) + float(layer) * 31.7, cell = floor(g), f = fract(g) - 0.5, r = h22(cell + 0.5);
+        float there = step(1.0 - uFloor.y * (0.55 - 0.3 * mossAt), h21(cell + 7.3)), a = r.x * 6.28318;
+        vec2 at = f - (r - 0.5) * 0.36, l = vec2(cos(a) * at.x + sin(a) * at.y, -sin(a) * at.x + cos(a) * at.y);
+        float big2 = 0.45 + 0.55 * r.y, along = l.x / (0.28 * big2), wide = 0.11 * big2 * (1.0 - along * along) * (1.0 + 0.25 * sin(along * 9.0 + r.x * 20.0));     // a pointed oval, its edge wavy
+        float leaf = there * smoothstep(0.0, 0.02, wide - abs(l.y));
+        vec3 tint = mix(mix(vec3(0.085, 0.050, 0.022), vec3(0.150, 0.100, 0.032), r.y), vec3(0.090, 0.036, 0.020), step(0.7, r.x));
+        tint *= (0.65 + 0.35 * smoothstep(0.0, 0.025, abs(l.y))) * (0.8 + 0.4 * grit);       // the midrib is darker
+        col = mix(col, tint, leaf);
+        high = mix(high, 0.6 + 0.3 * abs(l.y) / max(wide, 0.01), leaf);
+    }
+    // Pebbles.
+    vec2 g = x * 6.0 + 11.0, cell = floor(g), f = fract(g) - 0.5, r = h22(cell);
+    float d = length(f - (r - 0.5) * 0.6), size = 0.05 + 0.1 * r.x * r.y;
+    float stone = step(0.8, h21(cell + 3.1)) * smoothstep(size, size * 0.7, d);
+    col = mix(col, vec3(0.13, 0.13, 0.12) * (0.7 + 0.6 * r.y), stone);
+    high = mix(high, 0.95 - 0.4 * d / size, stone);
+    return col;
+}
+
+// The cut rim of the bed: x is the way round it, in picture heights; u how far down it, 0 at the top to 1.
+vec3 soilCut(float x, float u) {
+    vec2 at = vec2(x, u * uBed.z);
+    float fine = cloud(at * vec2(14.0, 30.0)), grit = soft(at * 90.0);
+    float layer = u + 0.14 * (cloud(vec2(x * 3.0, 2.0)) - 0.5);                                // the layers wander
+    vec3 col = mix(vec3(0.040, 0.027, 0.018), vec3(0.095, 0.060, 0.036), smoothstep(0.12, 0.3, layer));     // dark humus over loam
+    col = mix(col, vec3(0.125, 0.085, 0.055), smoothstep(0.55, 0.8, layer) * (0.5 + 0.5 * fine));          // over paler clay
+    col *= 0.7 + 0.6 * fine * (0.6 + 0.8 * grit);
+    vec2 g = at * 18.0, cell = floor(g), f = fract(g) - 0.5, r = h22(cell + 5.0);
+    float d = length(f - (r - 0.5) * 0.5), size = 0.12 + 0.22 * r.x * r.y;
+    float stone = step(0.72, h21(cell + 1.7)) * smoothstep(size, size * 0.6, d) * smoothstep(0.1, 0.3, u);
+    col = mix(col, vec3(0.15, 0.145, 0.135) * (0.6 + 0.7 * r.y) * (1.0 - 0.5 * d / size), stone);
+    // The hair roots of the moss above: fine pale threads down from the top.
+    float id = floor(x * 55.0), len = 0.15 + 0.4 * h21(vec2(id, 3.0));
+    float thread = step(0.55, h21(vec2(id, 9.0))) * smoothstep(0.2, 0.0, abs(fract(x * 55.0) - 0.5 + 0.12 * sin(u * 40.0 + id))) * smoothstep(len, len * 0.4, u);
+    col = mix(col, vec3(0.16, 0.13, 0.085), 0.6 * thread);
+    // Moss hangs over the top edge; the cut is in its own shadow lower down.
+    col = mix(col, vec3(0.05, 0.11, 0.03) * (0.6 + 0.8 * grit), smoothstep(0.07 + 0.05 * fine, 0.0, u));
+    return col * mix(1.0, 0.5, u);
+}
+
+void main() {
+    vec2 shape = vec2(uRes.x / uRes.y, 1.0), s = (vUV - 0.5) * shape - uCentre;
+    float far = length(s) / max(uReach * uZoom, 1e-3), round = atan(s.y, s.x);
+    vec3 glow = mix(mix(uColor1, uColor2, 0.5 + 0.5 * sin(uColorTurn * 6.28318 + round)), uColor3, 0.5 + 0.5 * sin(uColorTurn * 4.4 + 2.0 * round + 1.0));
+    vec3 lightOn = toned(texture(uLight, vUV).rgb);
+    if (uBed.x < 0.5) {
+        vec3 back = texture(uPicture, vUV).rgb * uBack * (1.0 - 0.5 * smoothstep(0.2, 0.9, length((vUV - 0.5) * shape)));
+        fragColor = vec4(back + glow * uAir * exp(-far * far * 1.6) + lightOn, 1.0);
+        return;
+    }
+    // This pixel's line of sight, in the garden's own frame (place() in garden_vertex.glsl, undone).
+    float cy = cos(uYaw), sy = sin(uYaw), cp = cos(uPitch), sp = sin(uPitch);
+    vec3 dc = normalize(vec3(s / max(uZoom * uDist, 1e-3), -1.0));
+    vec3 d1 = vec3(dc.x, cp * dc.y + sp * dc.z, -sp * dc.y + cp * dc.z);
+    vec3 rd = vec3(cy * d1.x - sy * d1.z, d1.y, sy * d1.x + cy * d1.z), ro = vec3(-sy * cp, sp, cy * cp) * uDist;
+    float top = -uLife.w, low = top - uBed.z, bed = uLife.z * uBed.y;
+    // The crystal is the lamp: its colours, half way to warm white.
+    vec3 lamp = mix(mix(mix(uColor1, uColor2, 0.5 + 0.5 * sin(uColorTurn * 6.28318)), uColor3, 0.5 + 0.5 * sin(uColorTurn * 4.4 + 1.0)), vec3(1.0, 0.94, 0.84), 0.5);
+    vec3 moon = vec3(0.55, 0.72, 0.9) * uMoon;
+    vec3 mist = vec3(0.040, 0.062, 0.068) * (0.6 + 0.8 * uMoon) + lamp * 0.012;
+    vec3 col;
+    float hit = -1.0;                                           // how far along the line the ground is (-1: it goes off into the air)
+    if (rd.y < -1e-4) {
+        float t = (top - ro.y) / rd.y;
+        vec2 x = ro.xz + rd.xz * t;
+        float rim = bed * (1.0 + 0.035 * (soft(vec2(atan(x.y, x.x) * 2.5, 1.0)) - 0.5));
+        if (dot(x, x) < rim * rim) {
+            // The top of the bed.
+            float high, r2 = dot(x, x) + uLife.w * uLife.w;
+            vec3 ground = forestFloor(x, high);
+            float lit = uBed.w * (uLife.w / sqrt(r2)) / (1.0 + 1.2 * r2);
+            col = ground * (0.55 + 0.9 * high) * (moon + lamp * lit * 3.0);
+            col *= mix(0.6, 1.0, smoothstep(0.0, 0.08, rim - length(x)));        // its edge falls away
+            col = mix(col, mist, 1.0 - exp(-max(t - uDist - 0.3, 0.0) * 0.3 * uFloor.z));      // further off than the crystal, into the mist
+            hit = t;
+        } else {
+            // Its cut rim, or the forest floor round it.
+            float a = dot(rd.xz, rd.xz), b = dot(ro.xz, rd.xz), c = dot(ro.xz, ro.xz) - bed * bed, disc = b * b - a * c;
+            float tw = disc > 0.0 ? (-b - sqrt(disc)) / max(a, 1e-6) : -1.0, yw = ro.y + rd.y * tw;
+            if (tw > 0.0 && yw < top && yw > low) {
+                vec2 xw = ro.xz + rd.xz * tw;
+                col = soilCut(atan(xw.y, xw.x) * bed, (top - yw) / uBed.z) * (moon * 1.5 + lamp * 0.25);
+                hit = tw;
+            } else {
+                float tf = (low - ro.y) / rd.y;
+                vec2 xf = ro.xz + rd.xz * tf;
+                float high, out_ = length(xf) - bed;
+                vec3 ground = forestFloor(xf * 0.8 + 40.0, high);
+                col = ground * (0.55 + 0.9 * high) * (moon + lamp * 0.35 / (1.0 + 1.5 * dot(xf, xf)));
+                col *= mix(0.3, 1.0, smoothstep(0.0, 0.3, abs(out_)));           // the bed's shadow at its foot
+                col = mix(col, mist, 1.0 - exp(-max(tf - 1.2, 0.0) * 0.3 * uFloor.z));
+                hit = tf;
+            }
+        }
+    } else {
+        col = mist;
+    }
+    // Off the ground: mist, darker up into the canopy, with the picture faintly through it.
+    if (hit < 0.0) {
+        float up = clamp(rd.y, 0.0, 1.0);
+        col = mix(mist * 1.6, vec3(0.006, 0.010, 0.010), smoothstep(0.0, 0.6, up));
+        col += texture(uPicture, vUV).rgb * uBack * (0.25 + 0.75 * smoothstep(0.0, 0.35, up));
+    }
+    // Trunks, on three rings round the garden, each further into the mist; a trunk widens to its foot.
+    for (int ring = 2; ring >= 0; ring--) {
+        float reach = ring == 0 ? 2.0 : ring == 1 ? 3.0 : 4.6, count = ring == 0 ? 14.0 : ring == 1 ? 22.0 : 34.0, foot = reach < bed ? top : low;
+        float a = dot(rd.xz, rd.xz), b = dot(ro.xz, rd.xz), c = dot(ro.xz, ro.xz) - reach * reach;
+        float t = (-b + sqrt(max(b * b - a * c, 0.0))) / max(a, 1e-6);
+        vec3 x = ro + rd * t;
+        if (x.y > foot && (hit < 0.0 || t < hit)) {
+            float round2 = atan(x.z, x.x) / 6.28318 * count + float(ring) * 0.37, id = floor(round2), f = fract(round2) - 0.5;
+            vec2 r = h22(vec2(id, float(ring) * 7.0 + 1.0));
+            float wide = (0.06 + 0.13 * r.x) * (1.0 + 0.9 * exp(-(x.y - foot) * 7.0)), lean = (r.y - 0.5) * 0.05 * (x.y - foot);
+            float trunk = step(0.35, h21(vec2(id, float(ring) + 4.0))) * smoothstep(wide, wide * 0.8, abs(f - (r.y - 0.5) * 0.4 - lean));
+            float bumps = soft(vec2(round2 * 9.0, x.y * 3.0)), side = 0.5 + 0.5 * (f - (r.y - 0.5) * 0.4 - lean) / wide;       // 0 one edge, 1 the other
+            vec3 bark = vec3(0.045, 0.036, 0.028) * (0.5 + 0.9 * bumps) * (moon * (0.35 + 0.9 * side) + lamp * 0.5 / (1.0 + 0.5 * reach * reach));
+            bark += vec3(0.010, 0.030, 0.008) * moon * smoothstep(0.5, 0.0, x.y - foot) * bumps;                               // moss up its foot
+            col = mix(col, mix(bark, mist * 1.2, 1.0 - exp(-max(t - uDist, 0.0) * 0.22 * uFloor.z)), trunk * uFloor.w);
+        }
+    }
+    fragColor = vec4(col + glow * uAir * exp(-far * far * 1.6) + lightOn, 1.0);
+}
+`;
+
 const GARDEN_VERTEX = `#version 300 es
 precision highp float;
 // garden_vertex.glsl (D89, Dec 28, 2026): the Garden scene's plants, drawn as points of light. The owner: "make a scene
@@ -9190,6 +10338,11 @@ precision highp float;
 // the soil, the stem gets longer with every beat and leans to the crystal's light, leaves unfold as it passes them, a bud
 // swells and opens in a sunflower's spiral, the new seeds lift off and blow away, and the plant sinks back into the soil.
 // Nothing is stored: where a point is follows from its number and the garden's clock, which leaps on each beat.
+// Dec 29, 2026 (the owner: "garden has promise but needs to be more accurate looking plants and they need to actually grow and
+// die"): five kinds of plant, each built as that plant is (a daisy's disc and separate petals, a tulip's cup and long leaves,
+// a fern's fronds unrolling from coils, wheat's blades and hanging ear, a dandelion's rosette, flower and ball of down); the
+// garden lives together, in rings out from the crystal; and a plant dies where it stands: it wilts, drops its petals, turns
+// brown, falls and is dust. uKinds says how much of each; all at 0 is the first build.
 uniform vec2 uView;        // the picture's size, in pixels
 uniform float uPlants;     // how many plants
 uniform float uPer;        // points in one plant
@@ -9212,13 +10365,26 @@ uniform float uPointSize;  // a point's radius in focus, in picture heights
 uniform float uMaxPoint;   // the widest point the graphics chip draws, in pixels
 uniform float uBurst;      // a drop: every plant in flower lets its seeds go
 uniform float uColorTurn;  // the colours' turn
+uniform vec4 uKinds;       // x 1: the five kinds of plant (0: every plant the first build's), y 1: the plants live together, in rings out from the crystal (0: each at its own age), z how far apart in a life the inner and the outer plants are, w 1: a plant wilts, falls and is dust (0: it only fades and sinks)
+uniform vec2 uFill;        // (Dec 30, 2026) x how much of a leaf's or a petal's points lie across its whole face and not on its edges and midrib (0: drawn in outline, as before), y the soil specks' light (1: as before)
+uniform vec4 uBed;         // (Dec 30, 2026) the ground (garden_back.glsl): x 1 when it is drawn, y the bed's radius in garden radii; the soil swallows a root's light
+uniform float uRootSpread; // (Dec 30, 2026) how far a side root runs out over the forest floor, in root depths
+uniform vec3 uNear;        // (Dec 30, 2026) x: nearer the camera than this share of its distance to the crystal a point starts to fade, y: gone at this share (so a plant right in front of the lens does not cover the garden); z how fast soil swallows a root's light, per picture height of soil
 uniform vec3 uColor1;
 uniform vec3 uColor2;
 uniform vec3 uColor3;
 out vec4 vColor;
 out vec2 vSeen;            // x how far out of focus (0 to 1), y in front of the crystal (1) or behind it (0)
 
-vec3 h3(float n) { return fract(sin(vec3(n * 127.1, n * 269.5 + 3.1, n * 419.2 + 7.7)) * 43758.5453); }
+// Three numbers of chance, 0 to 1, from one number. Whole-number arithmetic (Dec 30, 2026), which every graphics chip does
+// exactly. Before, it was the sine of n times a few hundred: for all but the first plants that is a number in the millions,
+// where a chip rounds the sine off to a handful of values, so a plant's points fell on about twenty spots and its stem
+// was a row of bright beads. (n is never negative here; two n's a hundredth apart or more get different numbers.)
+vec3 h3(float n) {
+    uvec3 v = uvec3(uint(abs(n) * 100.0 + 0.5)) * uvec3(1597334677u, 3812015801u, 2798796415u) + uvec3(0u, 1013904223u, 374761393u);
+    v ^= v >> 16u; v *= 2246822519u; v ^= v >> 13u; v *= 3266489917u; v ^= v >> 16u;
+    return vec3(v >> 8u) * (1.0 / 16777216.0);
+}
 vec3 wheel(float x) {
     x = fract(x) * 3.0;
     return x < 1.0 ? mix(uColor1, uColor2, x) : x < 2.0 ? mix(uColor2, uColor3, x - 1.0) : mix(uColor3, uColor1, x - 2.0);
@@ -9234,6 +10400,7 @@ void place(vec3 p, float size, vec3 light) {
     p = vec3(cy * p.x + sy * p.z, p.y, -sy * p.x + cy * p.z);
     p = vec3(p.x, cp * p.y - sp * p.z, sp * p.y + cp * p.z);      // the camera is above, looking down
     float d = uDist - p.z;
+    if (uNear.x > 0.0) light *= smoothstep(uNear.y * uDist, uNear.x * uDist, d);      // a point close to the lens fades out
     if (d < 0.25 || dot(light, light) <= 0.0) { gl_Position = vec4(2.0, 2.0, 2.0, 1.0); gl_PointSize = 1.0; vColor = vec4(0.0); vSeen = vec2(0.0); return; }
     float k = uZoom * uDist / d;
     vec2 s = p.xy * k + uCentre;
@@ -9246,15 +10413,45 @@ void place(vec3 p, float size, vec3 light) {
     vSeen = vec2(blur * step(shown * 1.5, wide), smoothstep(-0.04, 0.04, p.z));
 }
 
+// How much of a root's light comes out of the soil to the camera: the further it has to go through the bed (in by its top,
+// or by the cut rim where that is nearer), the less. A root near the cut shows clearly; one deep under the middle is a glow.
+float soilKeeps(vec3 p) {
+    float ground = -uLife.w, bed = uLife.z * uBed.y;
+    if (uBed.x < 0.5 || p.y >= ground || dot(p.xz, p.xz) > bed * bed) return 1.0;
+    float cy = cos(uYaw), sy = sin(uYaw), cp = cos(uPitch), sp = sin(uPitch);
+    vec3 eye = vec3(-sy * cp, sp, cy * cp) * uDist, way = p - eye;
+    float t = clamp((ground - eye.y) / min(way.y, -1e-4), 0.0, 1.0);          // where the way in crosses the top of the bed
+    vec2 at = eye.xz + way.xz * t;
+    if (dot(at, at) > bed * bed) {
+        float a = dot(way.xz, way.xz), b = dot(eye.xz, way.xz), c = dot(eye.xz, eye.xz) - bed * bed, disc = b * b - a * c;
+        if (disc > 0.0 && a > 1e-6) t = clamp((-b - sqrt(disc)) / a, t, 1.0);   // in by the cut rim
+    }
+    return exp(-(1.0 - t) * length(way) * uNear.z);
+}
+
 // The plant this point belongs to: its root, the way to the crystal, its height, its own numbers.
 vec3 gRoot, gToC, gSide, gR, gR2;
-float gH;
-vec3 stemAt(float s) {
-    vec3 p = gRoot + vec3(0.0, gH * s, 0.0);
-    p += gToC * uMove.z * gH * s * s * (0.4 + gR2.x);                                     // it leans to the crystal's light
-    p += gSide * gH * 0.16 * sin(s * (2.0 + 3.0 * gR2.y) + gR2.z * 6.28318) * s;          // its own winding
+float gH, gKind, gOld;     // gKind: what it is (-1 the first build's plant, 0 a daisy, 1 a tulip, 2 a fern, 3 wheat, 4 a dandelion); gOld: how far it has wilted, 0 to 1
+// How far the kick on its way up and the wind move a plant at s of its height, for each unit of height.
+vec3 swayAt(float s) {
     vec3 swayWay = gSide * cos(gR.x * 40.0) + gToC * sin(gR.x * 40.0);
-    p += swayWay * (uMove.x * flexAt(s) + uMove.y * sin(uTime * (0.5 + gR2.x) + gR.y * 9.0 + s * 2.0)) * gH * s;     // the kick on its way up, and the wind
+    return swayWay * (uMove.x * flexAt(s) + uMove.y * sin(uTime * (0.5 + gR2.x) + gR.y * 9.0 + s * 2.0));
+}
+// Where across a leaf or a petal a point sits, -1 to 1: most of them on its two edges and its midrib, so it reads as a leaf
+// drawn in light and not as a cloud; the rest fill it. (The first build's plant: anywhere across, as before.)
+float acrossOf(float r) {
+    if (gKind < -0.5) return (r - 0.5) * 2.0;
+    if (fract(r * 13.7) < uFill.x) return (fract(r * 91.3) - 0.5) * 2.0;            // a filled leaf: this point lies anywhere across it
+    return r < 0.3 ? -1.0 : r < 0.6 ? 1.0 : r < 0.78 ? 0.0 : (r - 0.89) / 0.11;
+}
+vec3 stemAt(float s) {
+    float bendy = (abs(gKind - 1.0) < 0.5 || abs(gKind - 4.0) < 0.5) ? 0.3 : 1.0;         // a tulip's and a dandelion's stalk is nearly straight
+    vec3 p = gRoot + vec3(0.0, gH * s, 0.0);
+    p += gToC * uMove.z * gH * s * s * (0.4 + gR2.x) * bendy;                             // it leans to the crystal's light
+    p += gSide * gH * 0.16 * sin(s * (2.0 + 3.0 * gR2.y) + gR2.z * 6.28318) * s * bendy;  // its own winding
+    p += swayAt(s) * gH * s;                                                              // the kick on its way up, and the wind
+    // Wilting, it bows over: the top comes down and out to one side.
+    p += ((gSide * cos(gR.x * 40.0) + gToC * sin(gR.x * 40.0)) * 0.45 - vec3(0.0, 0.7, 0.0)) * gH * s * s * gOld;
     return p;
 }
 
@@ -9268,7 +10465,7 @@ void main() {
         vec3 a = h3(m * 1.31 + 77.0);
         float ang = a.x * 6.28318, rad = uLife.z * 1.25 * sqrt(a.y);
         if (m < uMotes * 0.6) {
-            place(vec3(cos(ang) * rad, ground, sin(ang) * rad), 0.7, wheel(a.z + uColorTurn) * uGlow.w * 0.22 * (1.0 - 0.6 * a.y));
+            place(vec3(cos(ang) * rad, ground, sin(ang) * rad), 0.7, wheel(a.z + uColorTurn) * uGlow.w * 0.22 * uFill.y * (1.0 - 0.6 * a.y));
         } else {
             float rise = fract(a.z + uTime * 0.012 * (0.5 + q.x));
             vec3 p = vec3(cos(ang) * rad, ground + rise * 1.1, sin(ang) * rad);
@@ -9279,52 +10476,196 @@ void main() {
     }
     float plant = floor(id / uPer), f = (id - plant * uPer) / uPer;
     vec3 r0 = h3(plant + 1.0);
-    float life = mix(uLife.x, uLife.y, r0.x), age = uClock + r0.y * life * 7.0;
+    // (Dec 29, 2026) Living together: every plant has the same length of life, the ones nearest the crystal are furthest on
+    // in it and the outer ones follow, so growth, flower and death go out through the garden as rings, round after round.
+    float together = step(0.5, uKinds.y), ringAt = sqrt(r0.z);
+    float lifeOwn = mix(uLife.x, uLife.y, r0.x), life = mix(lifeOwn, 0.5 * (uLife.x + uLife.y), together);
+    float age = uClock + mix(r0.y * lifeOwn * 7.0, life * (4.0 - uKinds.z * ringAt + 0.05 * r0.y), together);
     float gen = floor(age / life), t = age / life - gen;
     gR = h3(plant * 13.0 + mod(gen, 512.0) * 7.0 + 2.0);
     gR2 = h3(plant * 5.0 + mod(gen, 512.0) * 3.0 + 9.0);
-    float ang = gR.x * 6.28318, rad = uLife.z * mix(0.3, 1.0, sqrt(gR.y));
+    float ang = gR.x * 6.28318, rad = uLife.z * mix(0.3, 1.0, mix(sqrt(gR.y), ringAt, together));
     gRoot = vec3(cos(ang) * rad, ground, sin(ang) * rad);
     gToC = normalize(vec3(-gRoot.x, 0.0, -gRoot.z));
     gSide = vec3(-gToC.z, 0.0, gToC.x);
-    gH = uSize.x * mix(0.55, 1.3, gR.z);
+    // What it is: a daisy, a tulip, a fern, wheat or a dandelion (-1: the first build's plant, when uKinds.x is 0).
+    gKind = uKinds.x > 0.5 ? floor(fract(gR.z * 17.31 + gR2.x * 3.7) * 5.0) : -1.0;
+    bool daisy = abs(gKind) < 0.5, tulip = abs(gKind - 1.0) < 0.5, fern = abs(gKind - 2.0) < 0.5, wheat = abs(gKind - 3.0) < 0.5, dandelion = abs(gKind - 4.0) < 0.5;
+    gH = uSize.x * mix(0.55, 1.3, gR.z) * (tulip ? 0.75 : dandelion ? 0.6 : 1.0);
     // Its life, from seed to seed.
     float landed = smoothstep(0.0, 0.07, t), there = step(0.07, t);
     float rootG = smoothstep(0.07, 0.34, t), grow = smoothstep(0.1, 0.56, t), bud = smoothstep(0.4, 0.52, t), bloom = smoothstep(0.52, 0.68, t);
     float seedOut = max(smoothstep(0.74, 0.92, t), uBurst * bloom), wither = smoothstep(0.88, 1.0, t);
-    float hue = gR.z + uColorTurn, alive = there * (1.0 - wither), size = 1.0;
-    vec3 p, light, tip = stemAt(grow);
+    // (Dec 29, 2026; the owner: "they need to actually grow and die") Dying, where it shows: from three quarters of its life
+    // it wilts (it bows over, its leaves hang, its petals drop, its colour drains to brown); then it falls to the soil point
+    // by point; last, the dust goes. uKinds.w at 0: it only fades and sinks, as before.
+    float dying = step(0.001, uKinds.w);
+    gOld = dying * smoothstep(0.76, 0.9, t);
+    float fall = dying * smoothstep(0.9, 0.985, t);
+    float hue = gR.z + uColorTurn, alive = there * mix(1.0 - wither, 1.0 - smoothstep(0.955, 1.0, t), dying), size = 1.0;
+    vec3 p, light, tip = fern ? gRoot + up * gH * 0.4 * grow : stemAt(grow);
     if (f < 0.12) {
-        // Roots: four of them feel their way down and out.
-        float m = floor(q.x * 4.0), s = q.y * rootG, a = m * 1.5708 + gR.x * 6.28318 + 0.6 * sin(s * 7.0 + m);
-        p = gRoot + vec3(cos(a) * 0.55 * s, -s, sin(a) * 0.55 * s) * uSize.w * mix(0.6, 1.2, gR2.x);
-        light = wheel(hue + 0.3) * uGlow.w * 0.45 * alive;
-        size = 0.7;
+        // Roots (Dec 30, 2026; the owner: "a scene on a forest floor or garden growing, the roots as well"): a taproot that goes down
+        // first, and seven side roots that set out one after another over the forest floor, where the camera can see them: each
+        // winds its way out, in and out of the soil (which dims it), forks, and goes under at its end. A root is pale; its growing
+        // end is the brightest part of it, and on the beat a band of light sets out along it. Before: four straight lines down.
+        float deep = uSize.w * mix(0.6, 1.2, gR2.x), v = q.y, along, grown, band = 0.0;
+        if (q.x < 0.16) {
+            along = v; grown = rootG;
+            p = gRoot + vec3(0.07 * sin(v * 7.0 + gR.x * 20.0) * v, -v, 0.07 * cos(v * 5.0 + gR.y * 20.0) * v) * deep;
+            size = mix(1.0, 0.55, v);
+        } else {
+            float m = floor((q.x - 0.16) / 0.84 * 7.0);
+            vec3 rm = h3(plant * 3.0 + m * 17.0 + mod(gen, 512.0) + 40.0);
+            grown = clamp((rootG - 0.07 * m) / 0.5, 0.0, 1.0);                         // one after another
+            float a = m * 2.39996 + gR.x * 6.28318 + (rm.y - 0.5), len = uSize.w * uRootSpread * mix(0.5, 1.0, rm.z);
+            vec3 away = vec3(cos(a), 0.0, sin(a)), across = vec3(-away.z, 0.0, away.x);
+            float forked = step(0.62, q.z), k = floor(fract(q.z * 7.7) * 4.0), v0 = mix(v, (k + 0.7) / 5.0, forked);
+            float under = 0.4 * (0.5 - 0.5 * cos(v0 * (7.0 + 4.0 * rm.x))) * smoothstep(0.0, 0.2, v0) + 0.6 * smoothstep(0.7, 1.0, v0);
+            p = gRoot + (away * v0 + across * (0.10 * sin(v0 * 7.0 + m * 3.0) + 0.04 * sin(v0 * 19.0 + m))) * len + up * (0.004 - deep * 0.45 * under);
+            // A fork: a finer root off to one side of it, which goes under.
+            float reach = len * 0.32 * (1.0 - 0.5 * v0), turn = mod(k, 2.0) * 2.0 - 1.0;
+            p += forked * ((across * turn * 0.7 + away * 0.5 + across * 0.12 * sin(v * 11.0 + k)) * reach * v - up * deep * 0.4 * v);
+            along = v0 + forked * 0.25 * v;
+            size = mix(mix(0.85, 0.45, v0), 0.4, forked);
+            band = 0.7 * smoothstep(0.10, 0.0, abs(fract(uClock * 0.25 + rm.x) - along));
+        }
+        float shown = step(along, grown), end = smoothstep(0.12, 0.0, grown - along) * step(grown, 0.999);
+        light = mix(wheel(hue + 0.3), vec3(1.0, 0.86, 0.62), 0.6) * uGlow.w * 0.5 * alive * shown * (1.0 + 2.0 * end + band);
+        light *= soilKeeps(p);
+    } else if (f < 0.88 && fern) {
+        // A fern: fronds from one crown, each unrolling from a coil as it grows, its leaflets in pairs, the longest low down.
+        float fronds = 4.0 + floor(gR2.x * 2.0), j = floor(q.x * fronds), jr = fract(gR2.y * 7.0 + j * 0.37);
+        float a = j * 6.28318 / fronds + gR.x * 6.28318 + (jr - 0.5) * 0.5, L = gH * mix(0.8, 1.2, jr);
+        float start = j / fronds * 0.4, outF = smoothstep(start, start + 0.6, grow);          // how far this frond has unrolled
+        vec3 away = vec3(cos(a), 0.0, sin(a)), across = vec3(-away.z, 0.0, away.x);
+        bool midrib = f < 0.22;
+        float pairs = 10.0, k = floor(q.y * pairs), u = midrib ? q.y : (k + 0.5) / pairs, which = q.z < 0.5 ? -1.0 : 1.0, v = fract(q.z * 2.0);
+        float uu = min(u, outF), lift = 1.0 - 0.75 * gOld;
+        vec3 rib = gRoot + away * L * 0.62 * pow(uu, 1.4) + up * L * (0.95 * uu - 0.55 * uu * uu) * lift;
+        rib += swayAt(uu) * L * uu;
+        vec3 tangent = normalize(away * 0.868 * pow(max(uu, 0.02), 0.4) + up * (0.95 - 1.1 * uu) * lift);
+        vec3 inward = normalize(cross(across, tangent));                                    // toward the crown: the way a young frond curls
+        float rest = max(u - outF, 0.0), wound = rest / max(1.0 - outF, 0.05);              // 0 where the coil begins, 1 at its heart
+        float rc = L * 0.085 * sqrt(max(1.0 - outF, 0.0)) + 0.004, phi = wound * 6.28318 * (1.2 + 1.6 * (1.0 - outF));
+        vec3 coil = (inward * (1.0 - cos(phi)) + tangent * sin(phi)) * rc * (1.0 - 0.7 * wound) * step(0.0001, rest);
+        float unrolled = smoothstep(u - 0.04, u + 0.1, outF);
+        float len = L * 0.3 * pow(1.0 - u, 0.8) * smoothstep(0.0, 0.12, u) * unrolled * (1.0 - 0.3 * gOld);
+        p = rib + coil + (q.yzx - 0.5) * 0.006;
+        if (!midrib) p += (across * which + tangent * 0.3) * len * v - up * len * (0.2 + 0.8 * gOld) * v * v;
+        light = wheel(hue + 0.1 + 0.1 * u) * uGlow.y * alive * smoothstep(0.0, 0.05, outF) * (midrib ? 0.9 : (0.5 + 0.5 * (1.0 - v)) * unrolled) * (1.0 + 0.6 * step(0.0001, rest));
+        size = 0.85;
     } else if (f < 0.34) {
-        // The stem: longer with every beat; the growing tip glows until the flower opens.
+        // The stem: longer with every beat; the growing tip glows until the flower opens. (A young stem is thin.)
         float s = q.x * grow;
-        p = stemAt(s) + (q.yzx - 0.5) * 0.012 * gH * (1.0 - 0.6 * q.x);
+        p = stemAt(s) + (q.yzx - 0.5) * 0.012 * gH * (1.0 - 0.6 * q.x) * (gKind < -0.5 ? 1.0 : mix(0.35, 1.0, grow));
         light = wheel(hue) * uGlow.x * alive * smoothstep(0.0, 0.05, grow) * (0.6 + 1.6 * smoothstep(0.85, 1.0, q.x) * (1.0 - bloom));
     } else if (f < 0.6) {
-        // Leaves: each unfolds as the stem passes it, round the stem by the golden angle.
-        float count = 3.0 + floor(gR2.x * 5.0), j = floor(q.x * count), at = (j + 1.0) / (count + 1.0) * 0.88;
-        float open = smoothstep(at * 0.9, at * 0.9 + 0.22, grow) * (1.0 + 0.1 * flexAt(at));
-        float a = j * 2.39996 + gR.x * 6.28318, len = uSize.y * mix(0.6, 1.2, fract(gR2.y * 7.0 + j * 0.37)) * (1.0 - 0.45 * at) * open;
-        vec3 away = vec3(cos(a), 0.45, sin(a)), across = normalize(cross(away, up));
-        float v = q.y, w = (q.z - 0.5) * 2.0;
-        p = stemAt(at * grow) + away * len * v + across * len * mix(0.12, 0.34, gR2.z) * sin(3.14159 * v) * w - up * len * 0.55 * v * v;
-        light = wheel(hue + 0.1 + 0.08 * v) * uGlow.y * alive * open * (0.55 + 0.45 * (1.0 - abs(w)));
+        float v = q.y, w = acrossOf(q.z), lit = gKind < -0.5 ? 0.55 + 0.45 * (1.0 - abs(w)) : 0.5 + 0.5 * abs(w);
+        if (tulip) {
+            // A tulip's leaves: two or three, long and broad, from low on the stem, rising nearly straight and bending out at the tip.
+            float count = 2.0 + floor(gR2.x * 2.0), j = floor(q.x * count), at = 0.05 + 0.04 * j;
+            float open = smoothstep(0.02 + 0.1 * j, 0.5 + 0.1 * j, grow);
+            float a = j * 2.6 + gR.x * 6.28318, len = gH * mix(0.6, 0.85, fract(gR2.y * 7.0 + j * 0.37)) * open * (1.0 - 0.2 * gOld);
+            vec3 away = vec3(cos(a), 0.0, sin(a)), across = vec3(-away.z, 0.0, away.x);
+            p = stemAt(at * grow) + up * len * (0.95 * v - 0.25 * v * v) * (1.0 - 0.6 * gOld) + away * len * (0.12 * v + 0.3 * v * v * v + 0.5 * gOld * v * v)
+                + across * len * 0.11 * sin(3.14159 * pow(v, 0.8)) * w + swayAt(v) * len * v;
+            light = wheel(hue + 0.1 + 0.08 * v) * uGlow.y * alive * open * lit;
+        } else if (wheat) {
+            // Wheat's leaves: a tuft of thin blades from the foot, arching over.
+            float count = 7.0 + floor(gR2.x * 4.0), j = floor(q.x * count), jr = fract(gR2.y * 7.0 + j * 0.37);
+            float open = smoothstep(0.05 * jr, 0.45 + 0.3 * jr, grow);
+            float a = j * 2.39996 + gR.x * 6.28318, len = gH * mix(0.45, 0.9, jr) * open * (1.0 - 0.15 * gOld);
+            vec3 away = vec3(cos(a), 0.0, sin(a));
+            p = gRoot + away * len * (0.08 * v + 0.42 * pow(v, 2.2) * (1.0 + 1.2 * gOld)) + up * len * (0.98 * v - 0.42 * v * v) * (1.0 - 0.55 * gOld)
+                + (q.zxy - 0.5) * 0.006 + swayAt(v) * len * v;
+            light = wheel(hue + 0.1 + 0.08 * v) * uGlow.y * alive * open * 0.8;
+        } else if (dandelion) {
+            // A dandelion's leaves: a flat rosette on the ground, each leaf toothed.
+            float count = 6.0 + floor(gR2.x * 4.0), j = floor(q.x * count);
+            float open = smoothstep(0.0, 0.35, grow);
+            float a = j * 2.39996 + gR.x * 6.28318, len = uSize.y * 1.25 * mix(0.7, 1.2, fract(gR2.y * 7.0 + j * 0.37)) * open * (1.0 - 0.25 * gOld);
+            vec3 away = vec3(cos(a), 0.0, sin(a)), across = vec3(-away.z, 0.0, away.x);
+            float teeth = 0.45 + 0.55 * abs(sin(v * 16.0));
+            p = gRoot + away * len * v + up * len * (0.22 * sin(3.14159 * v) * (1.0 - gOld) + 0.02) + across * len * 0.16 * sin(3.14159 * pow(v, 1.5)) * teeth * w;
+            light = wheel(hue + 0.1 + 0.08 * v) * uGlow.y * alive * open * lit;
+        } else {
+            // Leaves: each unfolds as the stem passes it, round the stem by the golden angle. Wilting, they hang and curl.
+            float count = 3.0 + floor(gR2.x * 5.0), j = floor(q.x * count), at = (j + 1.0) / (count + 1.0) * 0.88;
+            float open = smoothstep(at * 0.9, at * 0.9 + 0.22, grow) * (1.0 + 0.1 * flexAt(at));
+            float a = j * 2.39996 + gR.x * 6.28318, len = uSize.y * mix(0.6, 1.2, fract(gR2.y * 7.0 + j * 0.37)) * (1.0 - 0.45 * at) * open * (1.0 - 0.25 * gOld);
+            vec3 away = vec3(cos(a), 0.45, sin(a)), across = normalize(cross(away, up));
+            p = stemAt(at * grow) + away * len * v + across * len * mix(0.12, 0.34, gR2.z) * sin(3.14159 * v) * w - up * len * 0.55 * v * v * (1.0 + 2.2 * gOld);
+            light = wheel(hue + 0.1 + 0.08 * v) * uGlow.y * alive * open * lit;
+        }
         size = 0.85;
     } else if (f < 0.88) {
-        // The flower: a bud that swells, then opens in a sunflower's spiral, facing the crystal.
-        float count = 0.28 * uPer, n = floor((f - 0.6) * uPer + 0.5), ring = sqrt((n + 0.5) / count), a = n * 2.39996;
-        float petals = 5.0 + floor(gR2.z * 8.0), petal = mix(1.0, 0.5 + 0.5 * abs(cos(a * petals * 0.5)), smoothstep(0.3, 0.45, ring));
-        // It faces up, toward the crystal and a little its own way, and is a shallow cup, so it reads as a bloom from the side too.
+        float count = 0.28 * uPer, n = floor((f - 0.6) * uPer + 0.5);
+        vec3 heart = mix(wheel(hue + 0.7), vec3(1.0), 0.45);
+        // It faces up, toward the crystal and a little its own way.
         vec3 face = normalize(gToC * 0.4 + up * 0.7 + 0.45 * vec3(cos(gR2.y * 6.28318), 0.0, sin(gR2.y * 6.28318))), e1 = normalize(cross(face, up)), e2 = cross(face, e1);
-        float R = uSize.z * mix(0.7, 1.35, gR2.x) * (0.16 * bud + bloom * (1.0 + 0.1 * flexAt(1.0)));
-        p = tip + (e1 * cos(a) + e2 * sin(a)) * ring * petal * R + face * (uSize.z * 0.45 * ring * bud * (1.0 - bloom) + R * 0.4 * ring * ring + 0.01);
-        vec3 heart = mix(wheel(hue + 0.7), vec3(1.0), 0.45), leafy = wheel(hue + 0.45 + 0.12 * ring);
-        light = mix(heart, leafy, smoothstep(0.25, 0.4, ring)) * uGlow.z * alive * bud * (1.0 - 0.75 * seedOut * (1.0 - step(0.3, ring)));
+        float shedOf = -1.0;                                    // which petal this point is on, where petals drop
+        if (daisy) {
+            // A daisy: a disc of florets in a sunflower's spiral, and a ring of separate petals that open flat from over it.
+            float R = uSize.z * mix(0.8, 1.4, gR2.x) * (0.16 * bud + bloom * (1.0 + 0.1 * flexAt(1.0)));
+            if (n < 0.3 * count) {
+                float ring = sqrt((n + 0.5) / (0.3 * count)) * 0.36, a = n * 2.39996;
+                p = tip + (e1 * cos(a) + e2 * sin(a)) * ring * R + face * (R * 0.1 * (1.0 - ring * ring * 7.7) + 0.01);
+                light = heart * uGlow.z * alive * bud * (1.0 - 0.75 * seedOut);
+            } else {
+                float petals = 13.0 + floor(gR2.z * 9.0), k = floor(q.x * petals), v = q.y, w = acrossOf(q.z);
+                float th = (k + 0.5 + 0.42 * w * sin(3.14159 * pow(v, 0.7))) / petals * 6.28318, rr = R * (0.36 + 0.64 * v);
+                p = tip + (e1 * cos(th) + e2 * sin(th)) * rr * mix(0.4, 1.0, bloom) + face * (uSize.z * 0.7 * v * bud * (1.0 - bloom) + R * 0.12 * v * v + 0.01);
+                light = wheel(hue + 0.45 + 0.1 * v) * uGlow.z * alive * bud;
+                shedOf = k;
+            }
+        } else if (tulip) {
+            // A tulip: six petals in a cup, three outside and three inside; a closed egg in bud, a goblet open.
+            float k = floor(q.x * 6.0), v = q.y, w = acrossOf(q.z), inner = mod(k, 2.0);
+            float th = (k + 0.5) / 6.0 * 6.28318 + gR.x * 6.28318 + w * 0.62 * sin(3.14159 * pow(v, 0.6));
+            float big = mix(0.8, 1.2, gR2.x) * (0.3 + 0.7 * bud), Hc = uSize.z * 1.9 * big, Rc = uSize.z * 0.8 * big;
+            float flare = bloom * (0.25 + 0.75 * v * v) * (1.0 - 0.3 * inner);
+            float rr = Rc * (0.25 + 0.75 * sin(min(v * 1.25, 1.0) * 1.5708) - 0.45 * v * v * (1.0 - bloom) + 0.9 * flare * v) * (1.0 - 0.12 * inner);
+            vec3 axis = normalize(up + gToC * 0.15), b1 = normalize(cross(axis, vec3(0.3, 0.1, 0.9))), b2 = cross(axis, b1);
+            p = tip + axis * Hc * v * (1.0 - 0.25 * flare) + (b1 * cos(th) + b2 * sin(th)) * rr;
+            light = mix(heart, wheel(hue + 0.45 + 0.1 * v), smoothstep(0.08, 0.3, v)) * uGlow.z * alive * bud * (0.6 + 0.4 * abs(w));
+            shedOf = k;
+        } else if (wheat) {
+            // Wheat's ear: grains in two rows up the top of the stalk, each with its bristle; ripe, the ear hangs.
+            float grains = 14.0, g = floor(q.x * grains), se = (g + 0.5) / grains, sideOf = mod(g, 2.0) * 2.0 - 1.0;
+            float ripe = smoothstep(0.6, 0.8, t);
+            vec3 dir = normalize(tip - stemAt(grow * 0.9) + vec3(0.0, 1e-4, 0.0)), sideV = normalize(cross(dir, gToC + vec3(0.0, 0.0, 1e-3)));
+            float earLen = uSize.z * 3.2 * mix(0.8, 1.2, gR2.x) * bud;
+            vec3 at = tip + dir * earLen * se - up * earLen * se * se * 0.5 * ripe;
+            bool awn = q.y > 0.6;
+            p = at + sideV * sideOf * earLen * 0.045 * (1.0 - 0.5 * se) + (q.zxy - 0.5) * earLen * 0.035;
+            if (awn) p = at + (dir * 0.8 + sideV * sideOf * 0.45) * earLen * 0.42 * (q.y - 0.6) / 0.4 * bloom;
+            light = mix(wheel(hue + 0.7), vec3(1.0, 0.9, 0.6), 0.35 + 0.4 * ripe) * uGlow.z * alive * bud * (awn ? 0.5 : 1.0) * (1.0 - 0.6 * seedOut);
+        } else if (dandelion) {
+            // A dandelion: a flat head of fine rays; it closes, and opens again as a ball of down, each seed on its own thread;
+            // then the seeds leave on the wind.
+            float puff = smoothstep(0.64, 0.74, t), closed = smoothstep(0.58, 0.64, t) * (1.0 - puff);
+            vec3 faceUp = normalize(up + gToC * 0.2), d1 = normalize(cross(faceUp, vec3(0.3, 0.1, 0.9))), d2 = cross(faceUp, d1);
+            float R = uSize.z * mix(0.8, 1.2, gR2.x) * (0.2 * bud + 0.8 * bloom), a = q.x * 6.28318, rr = sqrt(q.y);
+            vec3 flat_ = tip + (d1 * cos(a) + d2 * sin(a)) * rr * R * (1.0 - 0.8 * closed) + faceUp * (0.01 + R * 0.9 * rr * closed);
+            vec3 ball = tip + faceUp * R * 0.6 + normalize(h3(id * 0.91 + 3.0) - 0.5) * R * 1.15 * (0.3 + 0.7 * q.z);
+            float go = clamp((seedOut - q.x * 0.55) / 0.45, 0.0, 1.0) * puff, windAt = uTime * 0.05 + r0.z * 0.6;
+            p = mix(flat_, ball, puff) + (vec3(cos(windAt), 0.0, sin(windAt)) * (0.5 + q.y) + up * (0.25 + 0.6 * q.z)) * go * uMove.w;
+            light = mix(mix(wheel(hue + 0.7), vec3(1.0), 0.3), vec3(0.85, 0.9, 1.0), puff) * uGlow.z * alive * bud * mix(1.0, 0.55, puff) * sqrt(1.0 - go);
+        } else {
+            // The flower: a bud that swells, then opens in a sunflower's spiral, facing the crystal.
+            float ring = sqrt((n + 0.5) / count), a = n * 2.39996;
+            float petals = 5.0 + floor(gR2.z * 8.0), petal = mix(1.0, 0.5 + 0.5 * abs(cos(a * petals * 0.5)), smoothstep(0.3, 0.45, ring));
+            float R = uSize.z * mix(0.7, 1.35, gR2.x) * (0.16 * bud + bloom * (1.0 + 0.1 * flexAt(1.0)));
+            p = tip + (e1 * cos(a) + e2 * sin(a)) * ring * petal * R + face * (uSize.z * 0.45 * ring * bud * (1.0 - bloom) + R * 0.4 * ring * ring + 0.01);
+            vec3 leafy = wheel(hue + 0.45 + 0.12 * ring);
+            light = mix(heart, leafy, smoothstep(0.25, 0.4, ring)) * uGlow.z * alive * bud * (1.0 - 0.75 * seedOut * (1.0 - step(0.3, ring)));
+        }
+        // Wilting, a flower drops its petals one at a time: each comes down turning and lies on the soil.
+        if (shedOf >= 0.0 && dying > 0.5) {
+            float shedAt = 0.79 + 0.1 * fract(shedOf * 0.618 + gR.x * 5.0), s = smoothstep(shedAt, shedAt + 0.07, t);
+            p = mix(p, vec3(p.x + 0.1 * sin(shedOf * 3.0 + s * 9.0), ground + 0.005, p.z + 0.1 * cos(shedOf * 5.0 + s * 7.0)), s * s);
+        }
     } else {
         // The seed: it comes down, lands and starts the plant. A life later the new seeds lift off the flower and blow away.
         vec3 ball = (q - 0.5) * 0.03, pale = mix(wheel(hue + 0.45), vec3(1.0), 0.6);
@@ -9342,11 +10683,197 @@ void main() {
         place(p, 1.1, light);
         return;
     }
-    // At the end of its life it sinks back into the soil, point by point.
-    float sink = wither * wither;
-    p.y = mix(p.y, ground - 0.02 * q.x, sink * step(ground, p.y));
-    p.xz += (q.xz - 0.5) * 0.12 * sink;
+    if (dying > 0.5) {
+        // Its colour drains as it wilts; then it falls to the soil, point by point, and lies there as dust until that goes too.
+        float lum = dot(light, vec3(0.3, 0.5, 0.2));
+        light = mix(light, vec3(0.6, 0.38, 0.2) * lum * 1.6, 0.85 * gOld) * mix(1.0, 0.5, gOld);
+        float fi = clamp((fall - 0.45 * q.y) / 0.55, 0.0, 1.0);
+        p.y = mix(p.y, ground + 0.004 * q.x, fi * fi * step(ground, p.y));
+        p.xz += (q.xz - 0.5) * 0.1 * fi;
+    } else {
+        // At the end of its life it sinks back into the soil, point by point.
+        float sink = wither * wither;
+        p.y = mix(p.y, ground - 0.02 * q.x, sink * step(ground, p.y));
+        p.xz += (q.xz - 0.5) * 0.12 * sink;
+    }
     place(p, size, light);
+}
+`;
+const CIRCUIT_VERTEX = `#version 300 es
+// QRTZ - circuit_vertex.glsl
+// Fibre optics as a circuit (Dec 30, 2026; the owner: "fiber optics needs to be closer to garden. in how it grows and moves.
+// lets change it to follow the wire as it grows into a complex circuit network"). One lead wire, a bus of three traces,
+// grows over a board a segment on every beat, turning by eighths of a turn; the camera rides with its tip, where the
+// crystal is. As the tip passes a joint a branch sets out sideways from it, and four side wires from the branch; every
+// joint of a branch gets a solder pad, a branch ends in a chip and a side wire in a lamp (and, from Dec 31, 2026, a joint
+// can send a second branch out on its other side: uNet). Signals run out along the
+// traces, a kick lifts the wires in a wave that travels out from the tip, and the oldest part of the network fades away
+// behind. All points of light, drawn as the Garden's are (garden_point.glsl), over fibre_back.glsl. The engine lays the
+// lead wire's path (demo.js, circuitGrow) and hands its joints over; the branches' paths are worked out here.
+// The app and the web demo (scenes.js CIRCUIT_VERTEX).
+precision highp float;
+precision highp int;
+uniform vec2 uView;          // the picture's size, in pixels
+uniform float uTime;
+uniform vec3 uJoint[66];     // the lead wire's joints, from the first one drawn: x, y its place on the board in cells, z its heading as it arrives there (eighths of a turn)
+uniform float uFirst;        // the number of the first of those joints
+uniform float uHead;         // how far the lead wire has grown, in joints
+uniform float uWindow;       // how many joints back from its tip are drawn
+uniform vec2 uHeadAt;        // the tip's place on the board, in cells
+uniform float uTrunkPoints;  // points on the lead wire
+uniform float uSlotPoints;   // points in one branch with its side wires, pads, chip and lamps
+uniform float uCell;         // one cell of the board, in picture heights at distance 1 with a lens of 1
+uniform vec2 uCentre;        // where the middle of the view sits, in picture heights from the middle of the picture
+uniform vec3 uEye;           // the camera
+uniform vec3 uRight;
+uniform vec3 uUp;
+uniform vec3 uFwd;
+uniform float uLensC;        // its lens: larger is closer
+uniform vec4 uFlex;          // the kick on its way out along the wires: at the tip, and three steps further out
+uniform vec4 uMove;          // x how high a kick lifts a wire, in cells; y how far the signals have run; z how bright a signal is; w how far apart the lead wire's three traces lie, in cells
+uniform vec4 uNet;           // the network (Dec 31, 2026): x how many of the lead wire's joints send out a branch, 0 to 1; y how fast a branch grows, in segments for each joint the lead wire grows; z the share of a joint's points that make a second branch on its other side (0: none); w the light of the board's dots
+uniform vec4 uGlow;          // the light of x the lead wire, y branches and side wires, z pads and chips, w lamps and the board's dots
+uniform vec3 uFocus;         // x the distance in focus, y how fast a point goes out of focus, z how much of its light a point out of focus keeps
+uniform float uBokeh;
+uniform float uPointSize;
+uniform float uMaxPoint;
+uniform float uColorTurn;
+uniform float uGemDepth;     // how far off the crystal is: points nearer than it are drawn over it
+uniform vec3 uColor1;
+uniform vec3 uColor2;
+uniform vec3 uColor3;
+out vec4 vColor;
+out vec2 vSeen;              // x how far out of focus (0 to 1), y in front of the crystal (1) or behind it (0)
+
+const float BRANCH = 9.0, SIDE = 6.0;      // segments in a branch, and in a side wire
+
+// A number of chance, 0 to 1, from a whole number (up to 16 million): whole-number arithmetic, the same on every graphics chip.
+float h1(float n) {
+    uint v = uint(abs(n) + 0.5) * 1597334677u;
+    v ^= v >> 16u; v *= 2246822519u; v ^= v >> 13u; v *= 3266489917u; v ^= v >> 16u;
+    return float(v >> 8u) * (1.0 / 16777216.0);
+}
+vec3 wheel(float x) {
+    x = fract(x) * 3.0;
+    return x < 1.0 ? mix(uColor1, uColor2, x) : x < 2.0 ? mix(uColor2, uColor3, x - 1.0) : mix(uColor3, uColor1, x - 2.0);
+}
+float flexAt(float s) {
+    float x = clamp(s, 0.0, 1.0) * 3.0;
+    return x < 1.0 ? mix(uFlex.x, uFlex.y, x) : x < 2.0 ? mix(uFlex.y, uFlex.z, x - 1.0) : mix(uFlex.z, uFlex.w, x - 2.0);
+}
+// One cell's step in a heading (eighths of a turn): along the grid or across its diagonal.
+vec2 dir8(float k) { float a = k * 0.7853982; return vec2(round(cos(a)), round(sin(a))); }
+// A wire's next turn off its own way: it keeps on, or turns an eighth either way, and never more than a quarter turn off.
+float turnOf(float d, float n) {
+    float hh = h1(n), t = hh < 0.3125 ? -1.0 : hh > 0.6875 ? 1.0 : 0.0, nd = d + t;
+    return abs(nd) > 2.5 ? d - t : nd;
+}
+vec3 jointAt(float j) { return uJoint[int(clamp(j - uFirst, 0.0, 65.0))]; }
+// A branch's or a side wire's place x segments along it, from p, setting out in heading "head"; n0: its own number.
+vec2 wireAt(vec2 p, float head, float n0, float longest, float x, out float headNow) {
+    float r = 0.0;
+    for (int m = 0; m < 10; m++) {
+        float fm = float(m);
+        if (fm >= x) break;
+        r = turnOf(r, n0 + fm * 2.0);
+        p += dir8(head + r) * (1.0 + floor(h1(n0 + 1.0 + fm * 2.0) * longest)) * min(x - fm, 1.0);
+    }
+    headNow = head + r;
+    return p;
+}
+// A point on the board (in cells, y up), through the lens.
+void place(vec3 w, float size, vec3 light) {
+    vec3 r = w * uCell - uEye, c = vec3(dot(r, uRight), dot(r, uUp), dot(r, uFwd));
+    float d = c.z;
+    light *= smoothstep(0.12, 0.4, d);                           // right in front of the lens a point fades out
+    if (d < 0.08 || dot(light, light) <= 0.0) { gl_Position = vec4(2.0, 2.0, 2.0, 1.0); gl_PointSize = 1.0; vColor = vec4(0.0); vSeen = vec2(0.0); return; }
+    float k = uLensC / d;
+    vec2 s = c.xy * k + uCentre;
+    gl_Position = vec4(s.x * 2.0 * uView.y / uView.x, s.y * 2.0, 0.0, 1.0);
+    float sharp = max(size * uPointSize * k * uView.y * 2.0, 0.01), shown = max(sharp, 1.6);      // across, in pixels; never under 1.6 (fainter instead)
+    float blur = clamp(abs(d - uFocus.x) * uFocus.y, 0.0, 1.0);
+    float wide = min(shown * (1.0 + uBokeh * blur), min(uMaxPoint, 56.0));
+    gl_PointSize = wide;
+    vColor = vec4(light * (sharp * sharp) / (shown * shown) * pow((shown * shown) / (wide * wide), uFocus.z), 1.0);
+    vSeen = vec2(blur * step(shown * 1.5, wide), step(d, uGemDepth));
+}
+// A signal: a short run of brighter light, at "along" on its way out through the network.
+float signal(float along) { float x = max(1.0 - abs(fract(along * 0.2 - uMove.y) - 0.5) * 8.0, 0.0); return uMove.z * x * x; }
+
+void main() {
+    float id = float(gl_VertexID);
+    vec3 q = vec3(h1(id * 3.0 + 1.0), h1(id * 3.0 + 2.0), h1(id * 3.0 + 3.0));        // this point's own numbers
+    vec3 copper = vec3(1.0, 0.72, 0.38);
+    if (id < uTrunkPoints) {
+        // The lead wire: three traces side by side. Its tip is the brightest part of it.
+        float from = max(uHead - uWindow, uFirst), x = from + q.y * (uHead - from), j = floor(x), lane = floor(q.x * 3.0) - 1.0;
+        vec3 a = jointAt(j), b = jointAt(j + 1.0);
+        vec2 way = b.xy - a.xy, p = a.xy + way * (x - j) + vec2(-way.y, way.x) / max(length(way), 1e-3) * lane * uMove.w;
+        float age = uHead - x, lift = uMove.x * flexAt(age / 10.0) * (0.6 + 0.4 * sin(x * 2.4 + uTime * 2.0));
+        float tip = smoothstep(1.2, 0.0, age), old = 1.0 - smoothstep(uWindow - 8.0, uWindow - 1.0, age);
+        vec3 light = mix(copper, wheel(uColorTurn + 0.03 * x), 0.35) * uGlow.x * old * (1.0 + 2.5 * tip + signal(x));
+        place(vec3(p.x, 0.02 + max(lift, 0.0), p.y), mix(0.9, 1.5, tip), light);
+        return;
+    }
+    id -= uTrunkPoints;
+    float slots = uWindow, slotsPoints = slots * uSlotPoints;
+    if (id >= slotsPoints) {
+        // The board's own dots, one to a cell, round the tip: they give the board its plane.
+        float m = id - slotsPoints, across = 61.0;
+        vec2 cell = floor(uHeadAt) + vec2(mod(m, across) - 30.0, floor(m / across) - 24.0);
+        float far = length(cell - uHeadAt) / 24.0;
+        place(vec3(cell.x, 0.0, cell.y), 0.6, wheel(uColorTurn + 0.5) * uGlow.w * uNet.w * (1.0 - smoothstep(0.55, 1.0, far)));
+        return;
+    }
+    // A branch: the one that sets out from joint j of the lead wire. Each slot takes the newest joint that falls to it.
+    float slot = floor(id / uSlotPoints), f = (id - slot * uSlotPoints) / uSlotPoints;
+    float newest = floor(uHead), j = newest - mod(newest - slot, slots);
+    float age = uHead - j, seed = mod(j, 4096.0) * 211.0 + 3.0;
+    float sideWay = h1(seed + 1.0) < 0.5 ? 1.0 : -1.0;
+    // A second branch on the joint's other side takes uNet.z of its points: a path, a chip and lamps of its own.
+    if (h1(id * 5.0 + 11.0) < uNet.z) { seed += 97.0; sideWay = -sideWay; }
+    if (j < uFirst || h1(seed) > uNet.x) { place(vec3(0.0), 1.0, vec3(0.0)); return; }
+    vec3 at0 = jointAt(j);
+    vec2 p0 = at0.xy;
+    float hue = h1(seed + 5.0) + uColorTurn;
+    float head = at0.z + sideWay * 2.0, reach = age * uNet.y, grown = clamp(reach, 0.0, BRANCH), old = 1.0 - smoothstep(uWindow - 8.0, uWindow - 1.0, age), headNow;
+    vec3 p, light; float size = 0.8;
+    if (f < 0.38) {
+        // The branch's own trace (f under 0.3) and the solder pads on its joints.
+        bool pad = f >= 0.3;
+        float x = pad ? floor(q.y * BRANCH) + 1.0 : q.y * BRANCH;
+        vec2 at = wireAt(p0, head, seed + 10.0, 3.0, x, headNow);
+        if (pad) at += 0.26 * sqrt(q.x) * vec2(cos(q.z * 6.28318), sin(q.z * 6.28318));
+        float lift = uMove.x * flexAt(0.3 + 0.7 * x / BRANCH) * 0.7;
+        p = vec3(at.x, 0.01 + max(lift, 0.0), at.y);
+        float tip = smoothstep(0.8, 0.0, grown - x) * step(grown, BRANCH - 0.01);
+        light = (pad ? copper * uGlow.z : mix(copper, wheel(hue), 0.6) * uGlow.y * (1.0 + 2.0 * tip + signal(j + 2.0 + x * 0.7))) * step(x, grown);
+    } else if (f < 0.5) {
+        // The chip at its end: a box in outline, with legs down its long sides.
+        vec2 at = wireAt(p0, head, seed + 10.0, 3.0, BRANCH, headNow), way = dir8(headNow), across = vec2(-way.y, way.x);
+        float there = smoothstep(BRANCH - 1.0, BRANCH, grown), u = q.y * 4.0, edge = floor(u), along = fract(u) * 2.0 - 1.0;
+        vec2 on = edge < 1.0 ? vec2(along, 1.0) : edge < 2.0 ? vec2(1.0, along) : edge < 3.0 ? vec2(along, -1.0) : vec2(-1.0, along);
+        float leg = step(0.7, q.x), up = leg > 0.5 ? 0.0 : q.x < 0.35 ? 0.5 : 0.0;
+        if (leg > 0.5) on = vec2((floor(q.y * 6.0) + 0.5) / 3.0 - 1.0, (q.z < 0.5 ? 1.0 : -1.0) * (1.0 + 0.4 * fract(q.z * 2.0)));
+        at += way * (1.6 + on.x * 1.3 * there) + across * on.y * 0.8 * there;
+        p = vec3(at.x, 0.01 + up * there, at.y);
+        light = mix(copper, wheel(hue + 0.2), leg > 0.5 ? 0.1 : 0.7) * uGlow.z * there * (1.0 + signal(j + 9.0));
+    } else {
+        // Its four side wires (f under 0.9), to either side by turns, and the lamp each ends in.
+        bool lamp = f >= 0.9;
+        float which = lamp ? floor(q.x * 4.0) : floor((f - 0.5) / 0.1), leaves = 1.0 + which * 2.0 + floor(h1(seed + 40.0 + which) * 2.0);
+        vec2 from = wireAt(p0, head, seed + 10.0, 3.0, leaves, headNow);
+        float grownSide = clamp((reach - leaves) * 0.9, 0.0, SIDE), sideHead = headNow + (mod(which, 2.0) < 0.5 ? 2.0 : -2.0), x = lamp ? SIDE : q.y * SIDE, h2;
+        vec2 at = wireAt(from, sideHead, seed + 60.0 + which * 30.0, 2.0, x, h2);
+        float lit = smoothstep(SIDE - 1.0, SIDE, grownSide), stalk = lamp ? q.y : 0.0, bulb = lamp ? step(0.7, q.y) : 0.0;
+        float lift = uMove.x * flexAt(0.6 + 0.4 * x / SIDE) * 0.5;
+        p = vec3(at.x + bulb * 0.2 * (q.z - 0.5), 0.01 + max(lift, 0.0) + stalk * 1.2, at.y + bulb * 0.2 * (fract(q.z * 7.0) - 0.5));
+        float tip = smoothstep(0.8, 0.0, grownSide - x) * step(grownSide, SIDE - 0.01);
+        light = lamp ? mix(wheel(hue + 0.4), vec3(1.0), 0.3 * bulb) * uGlow.w * lit * (0.5 + 2.5 * bulb) * (1.0 + signal(j + 12.0))
+                     : mix(copper, wheel(hue + 0.4), 0.7) * uGlow.y * 0.8 * step(x, grownSide) * (1.0 + 2.0 * tip + signal(j + 6.0 + x * 0.7));
+        size = lamp ? mix(0.7, 1.6, bulb) : 0.65;
+    }
+    place(p, size, light * old);
 }
 `;
 const GARDEN_POINT = `#version 300 es
@@ -9385,6 +10912,9 @@ uniform vec2 uNovaLayers;    // how many layers of shards are drawn, from the ca
 uniform float uNovaLines;    // how bright the fine lines of light are that stream out at speed
 uniform float uNovaStreakDim; // how much fainter a shard is as speed draws it out (0: as bright however long, 1: its light spread over its length)
 uniform vec2 uNovaBeat;      // the beat's kick now (0 to 1), and how far it turns and swells each shard
+uniform vec4 uNovaGas;       // (Dec 30, 2026) the star's gas, the scene's story told in glowing gas: x its light (0: none, as before), y the star's radius now (picture heights; the charge draws it in, the beat swells it a little), z how far the gas has turned round the crystal (radians), w how much of the star is there (it goes into the shell on the blast and gathers again later)
+uniform vec4 uNovaShell;     // the shell of gas the blast throws out: x its radius now, y its light (fading as it thins), z its thickness
+uniform vec4 uNovaPulsar;    // the pulsar the blast leaves: x its two beams' light (0: none), y the angle they have swept to (radians), z a beam's width (radians), w how far it has come up (0 to 1)
 
 const int LAYERS = 16;       // the most layers of shards there can be (uNovaLayers says how many there are)
 const float Z_NEAR = 0.25;   // how near the nearest layer is, and how far the farthest
@@ -9475,6 +11005,29 @@ void main() {
     lines = pow(clamp(lines * 1.9, 0.0, 1.0), 5.0) * (0.5 + 0.5 * sin(r * 16.0 - travel * 9.0 + vnoise(round_ * 9.0) * 30.0));
     col += mix(uColor3, vec3(1.0), 0.4) * lines * fast * fast * uNovaLines * smoothstep(0.12, 0.6, r);
 
+    // (Dec 30, 2026) The gas. Calm: a star of glowing gas round the crystal, its filaments turning slowly. The build winds it into a
+    // spiral and draws it in. The blast throws it out as a shell that grows, thins and fades, and leaves a pulsar: two beams from
+    // the crystal that sweep round with the beat. The light of each is steady: the music moves the gas, it does not flash it.
+    if (uNovaGas.x > 0.001) {
+        // (each part is worked out only where it shows: near the star, near the shell)
+        float ang = atan(pr.y, pr.x) + uNovaGas.z, starR = max(uNovaGas.y, 0.02), thick = max(uNovaShell.z, 1e-3);
+        if (uNovaGas.w > 0.004 && r < starR * 2.2) {
+            vec2 d1 = vec2(cos(ang + 9.0 * charge * r), sin(ang + 9.0 * charge * r));
+            float filS = 0.6 * vnoise(d1 * 2.6 + vec2(r * 4.0, uNovaCam.w)) + 0.4 * vnoise(d1 * 6.1 - vec2(r * 9.0, uNovaCam.w * 1.7));
+            float corona = exp(-pow(r / starR, 2.0) * 1.4) * (0.3 + 1.2 * filS * filS) * uNovaGas.w;
+            col += mix(uColor2, uColor3, 0.4 + 0.6 * exp(-r / starR * 2.0)) * corona * uNovaGas.x;
+        }
+        if (uNovaShell.y > 0.004 && abs(r - uNovaShell.x) < thick * 4.5) {
+            vec2 d0 = vec2(cos(ang), sin(ang));
+            float fil = 0.6 * vnoise(d0 * 2.6 + vec2(r * 4.0, uNovaCam.w)) + 0.4 * vnoise(d0 * 6.1 - vec2(r * 9.0, uNovaCam.w * 1.7));
+            float sb = (r - uNovaShell.x) / (thick * (0.6 + 0.9 * fil));
+            col += mix(uColor1, mix(uColor2, uColor3, 0.5), fil) * uNovaShell.y * exp(-sb * sb) * (0.2 + 1.4 * fil * fil) * uNovaGas.x;
+        }
+        float da = abs(mod(atan(pr.y, pr.x) - uNovaPulsar.y + 1.5708, 3.14159) - 1.5708);          // the angle to the nearer of the two beams
+        float beam = exp(-pow(da / max(uNovaPulsar.z, 1e-3), 2.0)) * exp(-r * 1.5) * smoothstep(0.03, 0.14, r);
+        col += mix(uColor3, vec3(1.0), 0.5) * beam * uNovaPulsar.x * uNovaPulsar.w;
+    }
+
     // The light at the crystal (more as it charges, most on the drop), the ring's bright edge, and the dark the charge draws in.
     vec3 glow = mix(uColor2, uColor3, 0.6);
     col *= 1.0 - 0.45 * charge * smoothstep(0.15, 0.95, r);
@@ -9488,4 +11041,314 @@ void main() {
     fragColor = vec4(gem + min(col, vec3(1.0)) * (1.0 - c.a), 1.0);
 }`;
 
-window.QRTZ_SCENES = { SUPERNOVA, FUNHOUSE, FIBRE, FIBRE_SPRAY_VERTEX, FIBRE_SPRAY, FIBRE_BACK, GARDEN_VERTEX, GARDEN_POINT, SHARDS_SOLID, SHADOWS, DOODLE_SHAPE, DOODLE_SHAPE_VERTEX, DOODLE_RIBBON_DEPTH, DOODLE_RIBBON, DOODLE_RIBBON_VERTEX, DOODLE, DOOR_RIDE, DOOR_LAND, DOOR_FRONT, DOOR_SKY, DOOR_CARDS, DOOR_PAINT, INK_SIM, INK, PIPES, CRYSTAL_ALONE, DOOR, CITY, VORTEX, TERRAIN, LIQUID, PICTURE_MOVE, DRIP, DRIP_SIM, TOPOGRAPHY, CRYSTAL_ROOM, CRYSTAL_FOOT, TOPO_LAND, TOPO, CYMATICS, NAME, PRISM_SCENE, BALL_BODY, BALL_VERTEX, BALL_FRAGMENT, PARTICLE_SIM, PARTICLE_VERTEX, PARTICLE_FRAGMENT, PARTICLE_OVER, TOUCH, SKIN, LENS, MIX, FLOW, MANDALA, GRID_LEVEL, LEVEL_HOLD, OIL_SLICK, PRISM_RAYS, KALEIDOSCOPE, FLUTED, CUT_GLASS, INFINITY, RIPPLES, ORGANIC, SHARDS, SHARDS_GLASS, SHARDS_FLOAT, CELL_LINES, HANGING, BLUR, FINISH_GLOW, FINISH };
+// scene_video.glsl (Dec 30, 2026): the Video cuts scene (shaders/scene_video.glsl, word for word).
+const VIDEO = HEAD + `
+uniform float uTime;
+uniform vec3 uColor0;       // the palette, darkest to brightest
+uniform vec3 uColor1;
+uniform vec3 uColor2;
+uniform vec3 uColor3;
+uniform sampler2D uSrc;     // the video's frame; with no video linked, the photo
+uniform sampler2D uRing;    // the last moments, side by side (video_keep.glsl)
+uniform sampler2D uLast;    // this scene's picture a frame ago, crystal and all (for the feedback take)
+uniform vec4 uCrop;         // the take's framing: centre x and y on the source (0 to 1), zoom, unused
+uniform vec2 uFit;          // the share of the source's width and height that fills the picture (cover fit)
+uniform vec4 uRingGrid;     // the kept moments: columns, rows, how many there are, which is the newest
+uniform vec3 uRingHave;     // how many are kept so far, and half a pixel of one of them (x, y) as a share of it
+uniform vec4 uLook;         // which take (see above), how strong it is (0 to 1, eased), its own chance number (0 to 1), how far back the stutter is (in kept moments)
+uniform vec4 uSlit;         // 0 lines, 1 columns, 2 rings round the crystal; how much of the kept time it spans (0 to 1); unused
+uniform vec4 uLines;        // how many lines, how far they rise (in picture heights), their width (share of the gap), how far they take the palette's colours (0 to 1)
+uniform float uLinesUnder;  // how much of the footage shows under the lines (0: lines on black, which is far darker than the footage)
+uniform vec4 uEcho;         // how many echoes, how much of each is left in the next, how much each is larger, how far they take the palette's colours
+uniform vec4 uPanes;        // columns, rows, the gap between panes (in picture heights), the share of panes that show the whole picture small
+uniform vec4 uFeed;         // how much of the last picture stays, how much it grows a frame, how far it turns a frame (radians), how far its colours turn
+uniform vec2 uGemAt;        // where the crystal is on the picture (0 to 1)
+
+// A loop that starts at ZERO is not written out in full by the Windows shader compiler, which builds the shader sooner.
+#define ZERO int(min(uTime, 0.0))
+const vec3 LUMA = vec3(0.2126, 0.7152, 0.0722);
+
+float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+
+// The remainder of one whole number by another. (mod() can come out one whole step wrong on some graphics chips when the
+// first is an exact multiple of the second, which pointed outside the kept moments.)
+float wrap(float x, float y) { return x - y * floor((x + 0.5) / y); }
+
+// The footage now, in the take's framing.
+vec3 src(vec2 uv) { return texture(uSrc, (uv - 0.5) / uCrop.z * uFit + uCrop.xy).rgb; }
+
+// One kept moment by its place in the ring.
+vec3 kept(vec2 uv, float i) {
+    float at = floor(i + 0.5);
+    vec2 cell = vec2(wrap(at, uRingGrid.x), floor((at + 0.5) / uRingGrid.x));
+    return textureLod(uRing, (cell + clamp(uv, uRingHave.yz, 1.0 - uRingHave.yz)) / uRingGrid.xy, 0.0).rgb;
+}
+
+// The picture n kept moments ago (0: the newest), eased between two of them.
+vec3 back(vec2 uv, float n) {
+    float most = max(uRingHave.x - 1.0, 0.0), count = uRingGrid.z;
+    n = clamp(n, 0.0, most);
+    float a = floor(n);
+    vec3 newer = kept(uv, wrap(uRingGrid.w - a + count, count));
+    vec3 older = kept(uv, wrap(uRingGrid.w - min(a + 1.0, most) + count, count));
+    return mix(newer, older, n - a);
+}
+
+void main() {
+    vec2 uv = vUV;
+    float aspect = uRes.x / uRes.y, amount = uLook.y, chance = uLook.z, span = uRingGrid.z - 1.0;
+    int look = int(uLook.x + 0.5);
+    vec3 c;
+    if (look == 1) {
+        // Stutter: the whole picture some moments back; the page moves that forward and back in time with the beat.
+        c = back(uv, uLook.w);
+    } else if (look == 2) {
+        // Slit: the further along the screen (or out from the crystal), the earlier the moment.
+        float far = uSlit.x < 0.5 ? uv.y : uSlit.x < 1.5 ? uv.x
+                  : min(length((uv - uGemAt) * vec2(aspect, 1.0)) / length(vec2(0.5 * aspect, 0.5)), 1.0);
+        if (chance > 0.5 && uSlit.x < 1.5) far = 1.0 - far;
+        c = back(uv, far * uSlit.y * amount * span);
+    } else if (look == 3) {
+        // Lines: each line across the screen is lifted by the brightness of the footage under it.
+        float gap = 1.0 / max(uLines.x, 2.0), lift = uLines.y * (0.4 + 0.6 * amount), row = floor(uv.y / gap);
+        float wide = uLines.z * gap * 0.5, soft = 1.0 / uRes.y;
+        int reach = int(ceil(lift / gap)) + 1;
+        c = max(uColor0 * 0.05, src(uv) * uLinesUnder);
+        for (int k = ZERO - 1; k < 12; k++) {
+            if (k > reach) break;
+            float base = (row - float(k) + 0.5) * gap;      // a line that lies below this place may rise up to it
+            if (base < 0.0) break;
+            vec3 seen = back(vec2(uv.x, base), 0.0);
+            float light = dot(seen, LUMA);
+            float line = 1.0 - smoothstep(wide - soft, wide + soft, abs(uv.y - (base + light * lift)));
+            vec3 ink = mix(seen, mix(uColor1, uColor3, smoothstep(0.0, 0.8, light)) * (0.3 + light), uLines.w);
+            c = max(c, ink * line * (0.35 + 0.65 * smoothstep(0.0, 0.5, light)));
+        }
+    } else if (look == 4) {
+        // Echo: the footage now, and earlier moments over it, each a little larger and fainter.
+        c = src(uv);
+        float count = max(uEcho.x, 1.0), apart = amount * span / count;
+        for (int k = ZERO + 1; k <= 6; k++) {
+            if (float(k) > count) break;
+            float f = float(k) / count;
+            vec3 e = back((uv - uGemAt) / (1.0 + uEcho.z * f) + uGemAt, float(k) * apart);
+            e = mix(e, dot(e, LUMA) * mix(uColor2, uColor3, f) * 1.5, uEcho.w);
+            c = max(c, e * pow(uEcho.y, float(k)));
+        }
+    } else if (look == 5) {
+        // Panes: each pane at its own moment; some show the whole picture small, the others their own part of it.
+        vec2 grid = max(floor(uPanes.xy + 0.5), 1.0), cell = floor(uv * grid), inner = fract(uv * grid);
+        float when = hash(cell + chance * 17.0), kind = hash(cell + chance * 31.0 + 5.0);
+        bool whole = kind < uPanes.w;
+        float n = when * amount * span;
+        c = n < 0.5 && !whole ? src(uv) : back(whole ? inner : uv, n);
+        vec2 edge = min(inner, 1.0 - inner) / grid * vec2(aspect, 1.0);
+        c *= smoothstep(uPanes.z * 0.5, uPanes.z, min(edge.x, edge.y));
+    } else if (look == 6) {
+        // Feedback: the last picture, turned and grown a little out of the crystal, under the footage.
+        c = src(uv);
+        float turn = uFeed.z * (chance > 0.5 ? 1.0 : -1.0) * amount, cs = cos(turn), sn = sin(turn);
+        vec2 d = mat2(cs, -sn, sn, cs) * ((uv - uGemAt) * vec2(aspect, 1.0)) / (1.0 + uFeed.y * amount);
+        vec3 last = texture(uLast, d / vec2(aspect, 1.0) + uGemAt).rgb;
+        last = mix(last, last.gbr, uFeed.w);
+        c = max(c, last * uFeed.x);
+    } else {
+        c = src(uv);
+    }
+    fragColor = vec4(c, 1.0);
+}
+`;
+
+// video_keep.glsl: one moment of the video, kept (shaders/video_keep.glsl, word for word).
+const VIDEO_KEEP = HEAD + `
+uniform sampler2D uSrc;     // the video's frame; with no video linked, the photo
+uniform vec4 uTile;         // this frame's place in the texture, in pixels: x, y, width, height
+uniform vec4 uCrop;         // the take's framing: centre x and y on the source (0 to 1), zoom, unused
+uniform vec2 uFit;          // the share of the source's width and height that fills the picture (cover fit)
+void main() {
+    vec2 uv = (gl_FragCoord.xy - uTile.xy) / uTile.zw;
+    fragColor = vec4(texture(uSrc, (uv - 0.5) / uCrop.z * uFit + uCrop.xy).rgb, 1.0);
+}
+`;
+
+// video_out.glsl: the crystal in front of the video's takes (shaders/video_out.glsl, word for word).
+const VIDEO_OUT = HEAD + `
+uniform sampler2D uBare;    // the takes, without the crystal
+uniform vec3 uBehind;       // how much darker the takes are at the crystal's place (0 to 1), how far that reaches (in picture heights), unused
+uniform vec2 uGemAt;        // where the crystal is on the picture (0 to 1)
+uniform float uPhotoDim;    // how much of the photo is behind the crystal in its picture
+void main() {
+    vec3 bare = texture(uBare, vUV).rgb;
+    // The crystal by itself: the shared picture of it has the photo, dimmed, behind it, which comes off here (as in Ink and Contour lines).
+    vec4 crystal = texture(uCrystal, vUV);
+    crystal.rgb = max(crystal.rgb - texture(uPicture, vUV).rgb * uPhotoDim * (1.0 - crystal.a), 0.0) * smoothstep(0.0, 0.25, crystal.a);
+    float away = length((vUV - uGemAt) * vec2(uRes.x / uRes.y, 1.0));
+    bare *= 1.0 - uBehind.x * (1.0 - smoothstep(0.0, max(uBehind.y, 1e-3), away));
+    fragColor = vec4(crystal.rgb + bare * (1.0 - crystal.a), 1.0);
+}
+`;
+
+// oil_paint.glsl (Dec 30, 2026): the Oil painting scene's canvas, a frame of painting (shaders/oil_paint.glsl, word for word).
+const OIL_PAINT = HEAD + `
+uniform float uTime;
+uniform sampler2D uCanvas;     // the canvas so far: the paint's colour; in alpha, how thick it lies
+uniform vec3 uLayer[9];        // per brush: its cell's size in picture heights (0: brush not used), its clock now, its clock a frame ago
+uniform vec3 uStroke[9];       // per brush: a stroke's length and width as shares of the cell, how thick it lays the paint
+uniform vec3 uWhere[9];        // per brush: -1 paints only off the crystal, 0 anywhere, 1 only on the crystal (with a surer hand: straighter, wetter, truer to the colour), 2 only the crystal's highlights
+uniform vec4 uSubject;         // the subject's slow drift under the painter: pan x, pan y, zoom
+uniform vec4 uBrush;           // the share of a turn a stroke takes; how dry it runs; how much old paint it drags along; bristle clumps across it
+uniform vec4 uFlowSet;         // the brushwork's flow: its scale, its turns, its drift a second, how strongly strokes follow the picture's contours
+uniform vec4 uGem;             // the crystal's place on the canvas (x, y); how strongly strokes swirl round it; how far out
+uniform vec4 uTint;            // how rich the colour; how much each stroke's colour varies; how much areas are worked in turn; how bright a highlight is
+uniform vec3 uGround;          // the toned canvas under the paint
+uniform float uReset;          // 1: a fresh canvas
+uniform float uUnder;          // the first wash on a fresh canvas: how much of the picture's colour is in it
+
+float hash1(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }
+vec2 hash2(vec2 p) { vec3 q = fract(vec3(p.xyx) * vec3(0.1031, 0.1030, 0.0973)); q += dot(q, q.yzx + 33.33); return fract((q.xx + q.yz) * q.zy); }
+float noise(vec2 p) {
+    vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
+    return mix(mix(hash1(i), hash1(i + vec2(1.0, 0.0)), f.x), mix(hash1(i + vec2(0.0, 1.0)), hash1(i + vec2(1.0, 1.0)), f.x), f.y);
+}
+float luma(vec3 c) { return dot(c, vec3(0.2126, 0.7152, 0.0722)); }
+// From a place on the canvas to the place in the picture that is painted there.
+vec2 subject(vec2 uv) { return (uv - 0.5) / uSubject.z + 0.5 + uSubject.xy; }
+
+void main() {
+    float aspect = uRes.x / uRes.y;
+    if (uReset > 0.5) {
+        // A fresh canvas: the toned ground with a thin, loose wash of the picture's colours rubbed in (no paint to speak of yet).
+        vec2 s = subject(vUV);
+        float turn = hash1(vUV * uRes) * 6.2831853;
+        vec3 wash = vec3(0.0);
+        for (int j = 0; j < 12; j++) {
+            float fj = float(j), r = 0.09 * sqrt((fj + 0.5) / 12.0), an = turn + fj * 2.3999632;
+            wash += textureLod(uLens, s + vec2(cos(an) / aspect, sin(an)) * r, 0.0).rgb;
+        }
+        fragColor = vec4(mix(uGround, wash / 12.0, uUnder), 0.0);
+        return;
+    }
+    vec4 was = texture(uCanvas, vUV);
+    vec2 p = vec2(vUV.x * aspect, vUV.y);
+    vec3 paint = was.rgb;
+    float thick = was.a;
+    float here = textureLod(uCrystal, subject(vUV), 0.0).a;                         // is the crystal painted at this pixel?
+    for (int i = 0; i < 9; i++) {
+        float cell = uLayer[i].x;
+        if (cell <= 0.0) continue;
+        float fi = float(i);
+        // This brush's cells.
+        float ga = fi * 0.83 + 0.4, cg = cos(ga), sg = sin(ga);
+        vec2 shift = vec2(fi * 7.31, fi * 3.77);
+        vec2 g = vec2(cg * p.x + sg * p.y, -sg * p.x + cg * p.y) / cell + shift;
+        vec2 id = floor(g), key = id + fi * 57.0, mid = id + 0.5;
+        // When in the turn this cell's stroke is laid: partly by chance, partly by where it is, so an area is worked and then left.
+        float phase = fract(hash1(key) * (1.0 - uTint.z) + noise(mid * cell * 1.7 + fi * 13.0) * 2.0 * uTint.z);
+        float turnNow = uLayer[i].y + phase, turnWas = uLayer[i].z + phase, turn = floor(turnNow);
+        float pace = 1.0 / max(uBrush.x, 0.001);
+        float reached = fract(turnNow) * pace;                                      // how far along the stroke the brush is
+        float before = floor(turnWas) == turn ? fract(turnWas) * pace : 0.0;        // and where it was a frame ago
+        if (before >= 1.0) continue;                                                // this turn's stroke is down already
+        vec2 seed = key + vec2(turn * 7.13, turn * 3.91);
+        float len = uStroke[i].x, wid = uStroke[i].y;
+        float hl = len * cell * 0.5, hw = wid * cell * 0.5;
+        // Where the stroke lies: about its cell's middle, back on the canvas.
+        vec2 c = mid + (hash2(seed) - 0.5) * 3.0 * max(0.48 - len * 0.5, 0.0);
+        vec2 cq = (c - shift) * cell;
+        vec2 cw = vec2(cg * cq.x - sg * cq.y, sg * cq.x + cg * cq.y);
+        vec2 d = p - cw;
+        if (dot(d, d) > (hl + hw) * (hl + hw)) continue;
+        vec2 suv = subject(vec2(cw.x / aspect, cw.y));
+        float gem = textureLod(uCrystal, suv, 0.0).a;
+        float kind = uWhere[i].x;
+        bool onGem = gem > 0.3;
+        if (kind < -0.5 && onGem) continue;                                         // the broad brushes keep off the crystal
+        if (kind > 0.5 && !onGem) continue;                                         // its own brushes keep to it
+        // No stroke crosses the crystal's outline: the painter cuts in round it, so it keeps its shape.
+        float side = onGem ? smoothstep(0.2, 0.4, here) : 1.0 - smoothstep(0.2, 0.4, here);
+        if (side <= 0.0) continue;
+        // The picture under the stroke: its colour, and which way its contours run.
+        float e = cell * 0.2 / uSubject.z;
+        vec2 ex = vec2(e / aspect, 0.0), ey = vec2(0.0, e);
+        vec3 c0 = textureLod(uLens, suv, 0.0).rgb;
+        vec3 cxa = textureLod(uLens, suv + ex, 0.0).rgb, cxb = textureLod(uLens, suv - ex, 0.0).rgb;
+        vec3 cya = textureLod(uLens, suv + ey, 0.0).rgb, cyb = textureLod(uLens, suv - ey, 0.0).rgb;
+        if (kind > 1.5 && luma(c0) < uTint.w) continue;                             // the highlight brush: only where the crystal is bright
+        vec2 grad = vec2(luma(cxa) - luma(cxb), luma(cya) - luma(cyb));
+        // Its direction: the brushwork's slow flow (on the crystal: out from its middle, as a cut stone's faces run), turned along
+        // a contour where there is one; round the crystal the strokes circle it.
+        float own = step(0.5, kind);                                                // 1: one of the crystal's own brushes
+        vec2 away = cw - vec2(uGem.x * aspect, uGem.y);
+        float a = noise(cw * uFlowSet.x + vec2(uTime * uFlowSet.z, fi * 1.7)) * 6.2831853 * uFlowSet.y;
+        vec2 dir = normalize(mix(vec2(cos(a), sin(a)), normalize(away + 1e-5), own * 0.85) + 1e-5);
+        vec2 contour = normalize(vec2(-grad.y, grad.x) + 1e-5);
+        dir = normalize(mix(dir, contour * (dot(contour, dir) < 0.0 ? -1.0 : 1.0), smoothstep(0.03, 0.2, length(grad)) * uFlowSet.w) + 1e-5);
+        vec2 round = normalize(vec2(-away.y, away.x) + 1e-5);
+        dir = normalize(mix(dir, round * (dot(round, dir) < 0.0 ? -1.0 : 1.0), (1.0 - own) * uGem.z * smoothstep(uGem.w, 0.0, length(away))) + 1e-5);
+        float ja = (hash1(seed + 9.1) - 0.5) * mix(0.6, 0.25, own), cj = cos(ja), sj = sin(ja);
+        dir = vec2(dir.x * cj - dir.y * sj, dir.x * sj + dir.y * cj);
+        // The pixel in the stroke: x along it, y across it; a stroke bends a little.
+        float x = dot(d, dir), y = dot(d, vec2(-dir.y, dir.x));
+        y -= (hash1(seed + 3.7) - 0.5) * 1.2 * hw * (x * x / (hl * hl) - 0.35);
+        float t = x / (2.0 * hl) + 0.5;
+        if (t <= before || t > reached || t < 0.0 || t > 1.0) continue;             // the brush is not passing here this frame
+        float yn = y / hw, lay = hash1(seed + 1.9);
+        float clumps = clamp(hw * 2.0 * uRes.y / 3.0, 2.0, uBrush.w);               // bristle clumps across: never finer than the canvas can show
+        float bristle = noise(vec2(yn * clumps * 0.5 + lay * 40.0, x / hl * 1.3 + lay * 9.0));
+        float dry = pow(t, 1.6) * uBrush.y * mix(1.0, 0.4, own);                    // the brush runs out of paint
+        float widthNow = (1.0 - 0.3 * t * t * t) * (0.86 + 0.28 * noise(vec2(x / hw * 0.7, lay * 31.0)));
+        float ends = max(abs(x) - (hl - hw), 0.0) / hw;
+        float cover = smoothstep(1.0, 0.88, length(vec2(ends, yn)) / widthNow) * smoothstep(dry - 0.12, dry + 0.06, bristle) * side;
+        if (cover <= 0.0) continue;
+        vec3 col = c0 * 0.5 + (cxa + cxb + cya + cyb) * 0.125;
+        if (kind > 1.5) col = mix(c0, vec3(1.0), 0.3);                              // a highlight: the bright spot itself, lifted toward white
+        col = max(mix(vec3(luma(col)), col, uTint.x * (1.0 + 0.2 * own)), 0.0);     // the crystal a little richer than what is round it
+        col *= 1.0 + (hash1(seed + 6.3) - 0.5) * uTint.y * mix(1.0, 0.4, own);
+        col = mix(col, paint, uBrush.z * mix(1.0, 0.5, own) * (1.0 - bristle));                          // old paint dragged along between the bristles
+        // How thick: ridges where the bristles went, a lip pushed out to each side, a dab where the brush landed, thinner as it dries.
+        float lip = smoothstep(0.5, 0.95, abs(yn) / widthNow);
+        float h = uStroke[i].z * ((0.3 + 0.7 * bristle) * (1.0 - 0.55 * dry) * (0.8 + 0.5 * lip) + 0.3 * smoothstep(0.2, 0.0, t));
+        paint = mix(paint, col, cover);
+        thick = mix(thick, clamp(h, 0.0, 1.0), cover);
+    }
+    fragColor = vec4(paint, thick);
+}
+`;
+
+// scene_oil.glsl (Dec 30, 2026): the Oil painting scene, the paint under a low light (shaders/scene_oil.glsl, word for word).
+const OIL = HEAD + `
+uniform float uTime;
+uniform sampler2D uCanvas;     // the painted canvas
+uniform vec2 uCanvasPx;        // the step between the heights the slope is read from, in canvas widths and heights
+uniform vec4 uView;            // the camera over the canvas: pan x, pan y, zoom
+uniform vec3 uLight;           // where the light comes from: x, y across the canvas, z toward the viewer
+uniform vec4 uRelief;          // how high the paint stands (picture heights); how strongly the light models it; how dark the valleys
+uniform vec4 uGloss;           // the wet shine: strength, tightness, how much more thick paint shines, the light's warmth
+uniform vec4 uWeave;           // the canvas: threads per picture height, their depth, shown under paint thinner than this
+uniform float uVignette;       // how much the corners darken
+
+float heightAt(vec2 uv) {
+    float a = texture(uCanvas, uv).a;
+    vec2 q = vec2(uv.x * uRes.x / uRes.y, uv.y) * uWeave.x * 6.2831853;
+    return a * uRelief.x + (0.5 + 0.5 * sin(q.x) * sin(q.y)) * uWeave.y * (1.0 - smoothstep(0.0, uWeave.z, a));
+}
+
+void main() {
+    vec2 uv = (vUV - 0.5) / uView.z + 0.5 + uView.xy;
+    vec4 canvas = texture(uCanvas, uv);
+    vec2 e = uCanvasPx;
+    float h0 = heightAt(uv);
+    float hl = heightAt(uv - vec2(e.x, 0.0)), hr = heightAt(uv + vec2(e.x, 0.0));
+    float hd = heightAt(uv - vec2(0.0, e.y)), hu = heightAt(uv + vec2(0.0, e.y));
+    vec3 n = normalize(vec3((hl - hr) / (2.0 * e.x * uRes.x / uRes.y), (hd - hu) / (2.0 * e.y), 1.0));
+    vec3 l = normalize(uLight);
+    float shade = clamp(mix(1.0, dot(n, l) / max(l.z, 0.05), uRelief.y), 0.3, 1.8);
+    shade *= 1.0 - clamp(((hl + hr + hd + hu) * 0.25 - h0) / max(uRelief.x, 1e-5) * uRelief.z, -0.15, 0.45);
+    float shine = pow(max(dot(n, normalize(l + vec3(0.0, 0.0, 1.0))), 0.0), uGloss.y) * uGloss.x * mix(1.0, 2.0 * smoothstep(0.05, 0.7, canvas.a), uGloss.z);
+    vec3 col = canvas.rgb * shade + shine * mix(vec3(1.0), vec3(1.0, 0.93, 0.82), uGloss.w);
+    col *= 1.0 - uVignette * smoothstep(0.35, 0.95, length(vUV - 0.5) * 1.25);
+    fragColor = vec4(col, 1.0);
+}
+`;
+
+window.QRTZ_SCENES = { OIL, OIL_PAINT, VIDEO, VIDEO_KEEP, VIDEO_OUT, SUPERNOVA, FUNHOUSE, FIBRE, FIBRE_SPRAY_VERTEX, FIBRE_SPRAY, FIBRE_BACK, CIRCUIT_VERTEX, GARDEN_BACK, GARDEN_VERTEX, GARDEN_POINT, SHARDS_SOLID, SHADOWS, DOODLE_SHAPE, DOODLE_SHAPE_VERTEX, DOODLE_RIBBON_DEPTH, DOODLE_RIBBON, DOODLE_RIBBON_VERTEX, DOODLE, DOOR_RIDE, DOOR_LAND, DOOR_FRONT, DOOR_SKY, DOOR_CARDS, DOOR_PAINT, INK_SIM, INK, PIPES, CRYSTAL_ALONE, DOOR, CITY, VORTEX, TERRAIN, LIQUID, PICTURE_MOVE, DRIP, DRIP_SIM, TOPOGRAPHY, CRYSTAL_ROOM, CRYSTAL_FOOT, TOPO_LAND, TOPO, CYMATICS, NAME, PRISM_SCENE, BALL_BODY, BALL_VERTEX, BALL_FRAGMENT, PARTICLE_SIM, PARTICLE_VERTEX, PARTICLE_FRAGMENT, PARTICLE_OVER, TOUCH, SKIN, LENS, MIX, FLOW, MANDALA, GRID_LEVEL, LEVEL_HOLD, OIL_SLICK, PRISM_RAYS, KALEIDOSCOPE, FLUTED, CUT_GLASS, INFINITY, RIPPLES, ORGANIC, SHARDS, SHARDS_GLASS, SHARDS_FLOAT, CELL_LINES, HANGING, BLUR, FINISH_GLOW, FINISH };
