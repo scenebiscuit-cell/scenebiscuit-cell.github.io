@@ -18,7 +18,7 @@ Nick Lax's portfolio home page, live since November 3, 2026, at https://scenebis
 | `css/style.css` | Layout, light/dark colors, animations |
 | `js/main.js` | Theme toggle (saved in browser storage as `nl-theme`), scroll fade-ins, pop-up video player for thumbnails marked `data-video-dialog` |
 | `img/` | Favicon (`favicon.svg`, `favicon-32.png`, `apple-touch-icon.png`: a white document with a blue check), project screenshots, video preview images (`*-poster.webp`), and `og-card.png` (1200×630 picture that LinkedIn, Slack and iMessage show when the site's link is shared: the name, the eyebrow line and the headline on the cream background. Remake it if the headline changes) |
-| `video/` | `qrtz-trailer.mp4` (42 s, 1920×1080, 30 fps) and `asset-zero-trailer.mp4` (43 s, 1920×1080, 60 fps), H.264 with sound, played in the pop-up player. `qrtz-demo.mp4` (2:40, 1920×1080, 30 fps) is the longer QRTZ demo video, opened by the QRTZ card's second button |
+| `video/` | `qrtz-trailer.mp4` (42 s, 1920×1080, 30 fps) and `asset-zero-trailer.mp4` (43 s, 1920×1080, 60 fps), H.264 with sound, played in the pop-up player. `qrtz-demo.mp4` (2:40, 1920×1080, 30 fps) is the longer QRTZ demo video, opened by the QRTZ card's second button. `pharos-demo.mp4` (1:05, 1920×1080, 30 fps) is the Pharos demo, opened from the thumbnail under the Pharos screenshot; its source is the separate `C:\Projects\pharos-demo-video` project |
 | `Nick-Lax-Resume.pdf` | Public resume behind the Download resume button |
 | `.nojekyll` | Tells GitHub Pages to serve files as-is |
 | `qrtz/` | The QRTZ browser demo, served at https://scenebiscuit.com/qrtz/. A copy of `web/demo/` from the private qrtz repo: don't edit it here. Change it there, then run `C:\Projects\qrtz\web\demo\tools\publish_to_portfolio.ps1` to copy it over |
@@ -62,6 +62,7 @@ Nick Lax's portfolio home page, live since November 3, 2026, at https://scenebis
 
 ## Screenshots
 - `img/*-light.webp` show in light mode, `img/*-dark.webp` in dark mode. 1200px wide, WebP, under ~50 KB each. Frames crop to 2:1 from the top-left, so the top of each screenshot is what shows.
+- The Pharos case study (Jan 1, 2027) also has a demo video thumbnail (the same `.card-thumb` as the side projects) and a row of three features (`.features`): content gaps in the knowledge base, one update for linked requests, and the `/` saved-reply picker with right-click search. Their pictures are `img/pharos-{kb,incident,macros}-{light,dark}.webp`, 720×405. The demo's music is "Lobby Time" by Kevin MacLeod (CC BY 4.0); the credit is on the video's last screen, so keep that screen if it's re-cut.
 - To replace one: Nick takes a full-width capture of the live tool (no browser chrome); resize to 1200px wide, save as WebP at quality ~82, update the `width`/`height` and `alt` in `index.html`.
 
 ## Resume

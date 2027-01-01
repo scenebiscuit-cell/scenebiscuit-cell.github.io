@@ -209,6 +209,11 @@ h1, h2, h3 { margin: 0; text-wrap: balance; }   /* even line lengths, no single 
 .shot-dark { display: none !important; }
 [data-theme="dark"] .shot-dark { display: block !important; }
 [data-theme="dark"] .shot-light { display: none !important; }
+/* Three more things the project does, in a row under the case study. They wrap on their own. */
+.features { flex: 1 1 100%; display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 280px), 1fr)); gap: 32px; margin: 0; padding: 0; list-style: none; }
+.feature-shot { aspect-ratio: 16 / 9; margin-bottom: 16px; border: 1.5px solid var(--ink); border-radius: 10px; overflow: hidden; background: var(--surface); }
+.feature-shot img { display: block; width: 100%; height: 100%; object-fit: cover; object-position: top left; }
+.feature-title { margin-bottom: 6px; font-family: var(--font-display); font-size: 20px; line-height: 1.25; }
 .frame-placeholder { font-family: var(--font-mono); font-size: 14px; color: var(--muted); text-align: center; }
 
 .tag-note {
