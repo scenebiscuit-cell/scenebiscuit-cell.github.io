@@ -283,6 +283,7 @@
   .stage.still .fs:focus-visible { opacity: 1; }
   .caption { position: absolute; left: 12px; bottom: 12px; max-width: calc(100% - 24px); padding: 4px 10px; border-radius: 6px;
              background: rgba(11, 12, 16, 0.72); color: var(--text-2); font-size: 13px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .caption.wait { color: var(--wait); }
   .start { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; padding: 16px; }
   .start .card { width: 100%; max-width: 420px; display: flex; flex-direction: column; gap: 12px; text-align: center; }
   .start h2 { margin: 0; font-size: 13px; font-weight: 600; letter-spacing: 0.08em; color: var(--muted); }
@@ -840,6 +841,7 @@
               <button class="btn" data-system>Computer sound</button>
             </div>
             <p class="small">Sound stays in your browser. Nothing is uploaded.</p>
+            <p class="small" id="slow_browser" hidden>This browser prepares the scenes slowly, and the picture stops for a moment at each one. QRTZ starts much faster in Chrome or Edge.</p>
           </div>
         </div>
       </div>
@@ -1122,7 +1124,7 @@
       <div><dt>Stage</dt><dd>Click a scene, crystal, palette, picture, shader or texture, or move a slider. It turns amber and Preview shows it.</dd></div>
       <div><dt>TAKE</dt><dd>Sends everything staged to Program together, on the next bar. It counts down the beats.</dd></div>
       <div><dt>Clear</dt><dd>Empties the stage. Clicking a staged item again unstages just that one.</dd></div>
-      <div><dt>Shift-click</dt><dd>Sends that one click straight to Program, whatever the switch says.</dd></div>
+      <div><dt>Shift-click</dt><dd>Sends that one click straight to Live, whatever the switch says.</dd></div>
     </dl></section>
     <section class="keys-group"><h3>On Preview itself</h3><dl>
       <div><dt>Drop</dt><dd>Tries a drop in Preview only. Program is not touched.</dd></div>
@@ -1298,10 +1300,7 @@
 <script src="shaders.js"></script>
 <script src="td_shaders.js"></script>
 <script src="scenes.js"></script>
-<script src="models/marble_bust.js"></script>
-<script src="models/quartz_cluster.js"></script>
-<script src="models/crystal_skull.js"></script>
-<script src="models/ball_points.js"></script>
+<!-- The crystal models and the Particle ball's points (15 MB) come after the first picture: demo.js, LateFiles. -->
 <script src="pictures/sky.js"></script>
 <script src="pictures/pattern.js"></script>
 <script src="demo.js"></script>
@@ -2565,11 +2564,13 @@
   // A click on a scene, shape, colours, picture, slider or wave shape is staged: Preview shows
   // it, and TAKE brings everything staged into Program together on the next bar, fading over
   // take_fade_bars. With "Clicks go to: Program", or Shift held, a click goes live at once
-  // instead. The keys always act on Program, as in the project. On the website clicks start on
-  // Program (a visitor wants to see things happen); in the app they start on Preview.
+  // instead. The keys always act on Program, as in the project. Clicks start on Preview, in the app and on the website (Dec 31, 2026,
+  // the owner: "why does the beta not have both screens playing?" It started on Live there, which puts the sound levels where Preview
+  // is). A phone or a narrow window shows one picture at a time, so there they start on Live. Remembered; the website has a
+  // name of its own for it, since the older public demo at /qrtz/ keeps its choice in the same place.
   const pending = { scene: null, shape: null, palette: null, picture: null, waves: null, shader: null, skin: null, controls: {} };
   const KINDS = ['scene', 'shape', 'picture', 'palette', 'waves', 'shader', 'skin'];
-  let clicksTo = localStorage.getItem('qrtz-clicks-to') || (folder ? 'preview' : 'program');
+  let clicksTo = localStorage.getItem('qrtz.clicks_to') || (folder && localStorage.getItem('qrtz-clicks-to')) || (folder || matchMedia('(min-width: 1100px)').matches ? 'preview' : 'program');
   let takeAt = null;          // the bar a pressed TAKE lands on
   let stagedImage = null;     // the staged picture, loaded, for Preview
   const anyStaged = () => KINDS.some((k) => pending[k]) || Object.keys(pending.controls).length > 0;
@@ -2750,6 +2751,8 @@
       const steps = readLook(location.hash);
       if (steps && steps.length) { useLook(steps, true); log('look from a link: ' + lookWords(steps)); }
     };
+    const linked = (readLook(location.hash) || []).find(([kind]) => kind === 'scene');
+    if (linked) demo.expectScene = linked[1];      // its shaders are built before any other scene's
     if (location.hash.length > 1) { const wait = setInterval(() => { if (demo.fps > 0) { clearInterval(wait); fromLink(); } }, 200); }
     window.addEventListener('hashchange', fromLink);
   }
@@ -2794,10 +2797,11 @@
   $('clear').onclick = () => clearStage();
   function setClicks(to) {
     clicksTo = to;
-    localStorage.setItem('qrtz-clicks-to', to);
+    localStorage.setItem('qrtz.clicks_to', to);
+    demo.previewFirst = to === 'preview';
     // Switching to Program clears the stage, since nothing could be taken.
     if (to === 'program') clearStage();
-    log(to === 'program' ? 'clicks go straight to Program' : 'clicks stage in Preview; TAKE brings them in');
+    log(to === 'program' ? 'clicks go straight to Live' : 'clicks stage in Preview; TAKE brings them in');
   }
   $('clicks_preview').onclick = () => setClicks('preview');
   $('clicks_program').onclick = () => setClicks('program');
@@ -2807,6 +2811,8 @@
   let preview = null;
   try { preview = new Demo($('preview_canvas'), { program: demo }); preview.paused = true; preview.touch.setMode(demo.touch.mode); preview.touch.setInstallation(demo.touch.installOn); preview.mood.hold(demo.mood.held); }
   catch (e) { log('preview: ' + e.message); }
+  // Which scenes' shaders are built first (Demo.buildFirst): Preview's, while clicks go there; and the scene a shared look's link names.
+  demo.preview = preview; demo.previewFirst = clicksTo === 'preview';
   performance.mark('qrtz:preview');
   let previewImage = null, previewSkin = null;
   function syncPreview() {
@@ -2814,6 +2820,7 @@
     if (!preview) return show;
     preview.paused = !show;
     if (!show) return show;
+    if (pending.scene) demo.expectScene = pending.scene;      // TAKE will want it: Program's copy is built right after Preview's
     preview.fixedScene = pending.scene || (pending.shader && pending.shader !== 'auto' ? 'deck' : demo.scene);
     const wantPin = pending.shader ? (pending.shader === 'auto' ? null : shaderIndex(pending.shader)) : (demo.deck.pinned ?? null);
     if ((preview.deck.pinned ?? null) !== wantPin) preview.deck.pin(wantPin);
@@ -2856,10 +2863,13 @@
     $('preview_empty_title').textContent = clicksTo === 'program' ? 'Clicks are live' : 'Nothing staged';
     $('preview_empty_hint').textContent = clicksTo === 'program'
       ? 'Pick a scene, a crystal, colours or a picture below and Program changes at once. Switch to Preview to try a change here first, then TAKE it.'
-      : 'Click a scene, shape, picture or colours to try it here first. Shift-click goes straight to Program.';
+      : 'Click a scene, shape, picture or colours to try it here first. Shift-click goes straight to Live.';
     const caption = $('preview_caption');
     caption.hidden = !showing;
-    if (showing) caption.textContent = (preview.loadingScene ? sceneNames[preview.loadingScene] + ' (loading)' : sceneNames[preview.scene]) + ' · ' + shapeLabel(pending.shape || demo.motion.shapeName) + ' · ' + paletteNames[pending.palette || demo.paletteName];
+    const getting = showing && preview.loadingScene;
+    caption.classList.toggle('wait', !!getting);
+    if (getting) caption.textContent = 'Getting ' + sceneNames[getting] + ' ready (' + preview.sceneProgress(getting).join(' of ') + ') · quick after this';
+    else if (showing) caption.textContent = sceneNames[preview.scene] + ' · ' + shapeLabel(pending.shape || demo.motion.shapeName) + ' · ' + paletteNames[pending.palette || demo.paletteName];
     const parts = [];
     for (const kind of KINDS) if (pending[kind]) parts.push(words[kind](pending[kind]));
     for (const name in pending.controls) parts.push(controlNames[name] + ' ×' + pending.controls[name].toFixed(2));
@@ -3139,6 +3149,7 @@
   const beatSquares = $('chip_beats').querySelectorAll('i');
   let silentSec = 0, levelPeak = 0;
   let lastText = 0, lastFrameAt = null, lastModelState = null, lastComing = null, wasLocked = false, lastDropAt = -Infinity;
+  $('slow_browser').hidden = !demo.gemPass.blind;      // no KHR_parallel_shader_compile (Firefox): see Pass in demo.js
   demo.onFrame = (values, now) => {
     const dt = lastFrameAt === null ? 0 : now - lastFrameAt;
     lastFrameAt = now;
@@ -3165,7 +3176,12 @@
     tag.textContent = demo.blackoutOn ? 'BLACKOUT' : live ? '● LIVE' : source === null ? 'STANDBY' : sound.paused && sound.position === 0 ? 'STOPPED' : 'PAUSED';
     stage.classList.toggle('blackout', demo.blackoutOn);
     $('blackout').setAttribute('aria-pressed', String(demo.blackoutOn));
-    caption.textContent = sceneNames[demo.scene] + ' · ' + shapeLabel(demo.motion.shapeName) + ' · ' + paletteNames[demo.paletteName];
+    // While a scene that was asked for is still being built, the picture itself says so: it was only a small line in the Scene tab, and the
+    // wait looked like nothing was happening (Dec 31, 2026). Not on the full-screen output, which has no caption.
+    const building = demo.sceneBuilding;
+    caption.classList.toggle('wait', !!building);
+    caption.textContent = building ? 'Getting ' + sceneNames[building] + ' ready (' + demo.sceneProgress(building).join(' of ') + ') · quick after this'
+      : sceneNames[demo.scene] + ' · ' + shapeLabel(demo.motion.shapeName) + ' · ' + paletteNames[demo.paletteName];
 
     press(scenes, 'scene', demo.scene);
     // Waves: the red dot on the shape showing (or Auto while it picks), the amber outline on one melting in.

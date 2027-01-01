@@ -3695,6 +3695,9 @@ void main() {
     starPower = flying ? (1.0 + 2.0 * smoothstep(0.05, 0.45, form)) * (1.0 - smoothstep(0.55, 1.0, form)) : shown;
     inGem = flying ? smoothstep(0.55, 1.0, form) : 1.0 - smoothstep(-uOpenFrom + 0.6, -uOpenFrom + 2.6, z);
     bool edge = false;
+    // QUICK (Dec 31, 2026): one look a pixel, so the door's edges are a little rough. It takes half as long to build, and stands in until
+    // the full shader is built (demo.js doorPass).
+#ifndef QUICK
     if (z < -0.12 && stands > 0.0) {
         float t; vec3 p, n; int first = -1;
         for (int i = 0; i < 4; i++) {
@@ -3703,10 +3706,14 @@ void main() {
             if (first < 0) first = k; else if (k != first) edge = true;
         }
     }
+    const int LOOKS = 4;
+#else
+    const int LOOKS = 1;
+#endif
     vec2 aim = q + vec2(0.0, shift);
     int looks = edge ? clamp(int(uLooks + 0.5), 1, 4) : 1;
     c = vec3(0.0); float frontA = 0.0;
-    for (int i = 0; i < 4; i++) {
+    for (int i = 0; i < LOOKS; i++) {
         if (i >= looks) break;
         vec2 o = edge ? (vec2(float(i & 1), float((i >> 1) ^ (i & 1))) - 0.5) * 0.5 / uRes.y : vec2(0.0);
         c += min(lookAlong(ro, turned * normalize(vec3(aim + o, lens)), id, picture, place), vec3(edge ? 1.3 : 8.0)) / float(looks);
