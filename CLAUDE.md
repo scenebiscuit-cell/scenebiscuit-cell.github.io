@@ -22,7 +22,7 @@ Nick Lax's portfolio home page, live since November 3, 2026, at https://scenebis
 | `Nick-Lax-Resume.pdf` | Public resume behind the Download resume button |
 | `.nojekyll` | Tells GitHub Pages to serve files as-is |
 | `qrtz/` | The QRTZ browser demo, served at https://scenebiscuit.com/qrtz/. A copy of `web/demo/` from the private qrtz repo: don't edit it here. Change it there, then run `C:\Projects\qrtz\web\demo\tools\publish_to_portfolio.ps1` to copy it over |
-| `pharos/index.html` | Short address for the Pharos demo: https://scenebiscuit.com/pharos/ redirects to `/support-desk-repo-1/`. The Pharos screenshot frame shows this address |
+| `support-desk-repo-1/` | Forwarding pages for the Pharos demo's old address. The demo moved to https://scenebiscuit.com/pharos/ on Jan 1, 2027, when its repo was renamed from `support-desk-repo-1` to `pharos`. Keep these: old links and the résumé may still point here. Don't add a `pharos/` folder to this repo, because that address belongs to the `pharos` repo |
 | `CNAME` | Custom domain (`scenebiscuit.com`). DNS is on Cloudflare: four A records to GitHub Pages and `www` CNAME to `scenebiscuit-cell.github.io`, all DNS-only (grey cloud). Don't delete this file. |
 
 ## Copy
