@@ -40,7 +40,7 @@ const SETTINGS = {
     // each a set of these values; the panel's sliders change them and are remembered on that computer.
     // settings.json "look_link" (Dec 29, 2026): Share look. `address`: where a shared look's link points when QRTZ runs as the app, which has no
     // address of its own (on the website the link is the page's own address).
-    start_up: { shaders_at_once: 2, shown_first: 1, hidden_wait: 1 },   // how many of the shaders the page does not wait for are being built at a time (see Pass.beginHeld)
+    start_up: { shaders_at_once: 2, build_first: ['doodle', 'door'], shown_first: 1, hidden_wait: 1, ask_after_sec: 0.25, door_quick: 1, late_retry_sec: 30 },   // how many of the shaders the page does not wait for are being built at a time (see Pass.beginHeld)
     look_link: { address: 'https://scenebiscuit.com/qrtz-beta/', keep: 40 },      // keep: how many looks the saved list holds
     // settings.json "alive" (Dec 28, 2026; the owner, after the Doodle eye's crawl: "make the whole scene alive. for every scene"):
     // the living layer, in the finishing pass (finish.glsl). The picture is laid out in soft patches `cell` picture heights
@@ -2825,7 +2825,20 @@ class SceneBrain {
             pick = auto;
             if (!rotating && this.current !== null) pick = this.deckVisit(pick, cfg);
         }
-        if (this.current === null) this.current = this.target = pick;
+        if (this.current === null) {
+            // The first scene of all (Dec 31, 2026). Auto's pick, or one picked by hand or by a shared look's link before the first frame, may
+            // not be built yet, and the picture was empty until it was: 14 s for Door to Narnia on a fast desktop. A scene that is built
+            // opens the show instead. Auto stays on it for its turn; a picked one comes the moment it is ready.
+            let first = pick;
+            const ready = (i) => !this.isReady || this.isReady(this.names[i], true);
+            if (!ready(pick)) {
+                const out = (rot && rot.out) || [], homes = (rot && rot.homes) || {}, all = [...this.names.keys()].filter(ready), good = all.filter((i) => homes[this.names[i]] !== undefined && !out.includes(this.names[i]));
+                const from = good.length ? good : all;
+                if (from.length) first = from[Math.floor(Math.random() * from.length)];
+                if (rotating && this.held === null) { this.autoPick = pick = first; }
+            }
+            this.current = this.target = first;
+        }
         let length = this.fadeLength || cfg.crossfade_bars;
         if (this.fadeBars !== null) {
             this.fadeBars += bars;
@@ -2959,20 +2972,25 @@ class Pass {
         // (Dec 29, 2026) A shader the page does not wait for is not handed to the graphics driver here either, but once the
         // first picture is up (Pass.beginHeld). A laptop chip builds them one after another, so the ones the page waits for
         // stood in line behind these: on the weak test chip the page took 18 s to open the first time.
-        this.held = !!this.parallel && !Pass.begun;
+        // (Dec 31, 2026) A browser without KHR_parallel_shader_compile (Firefox) can't say whether a shader is built without
+        // waiting for it. There every shader was waited for before the first picture: 21 s of nothing on a fast desktop. Now they
+        // are held back there too, handed over one at a time once the picture is up (beginHeld), and each is asked only
+        // start_up.ask_after_sec later: the picture is there at once, and stands still for a moment while a big one is built.
+        this.blind = !!later && !this.parallel;
+        this.held = !!later && !Pass.begun;
         if (this.held) Pass.heldList.push(this); else this.begin();
         // (Dec 23, 2026) Start-up: asking a shader whether it built makes the page wait for it, and the
         // engine has about sixty, so opening took ten seconds, one shader after another. Now every shader
         // is handed to the graphics driver first and none is asked until all are in (Pass.finishAll, at
         // the end of the engine's set-up), so the driver builds several at once.
-        this.waiting = !this.parallel;
+        this.waiting = !later;
         if (this.waiting) Pass.waitingList.push(this);
         this.locations = {};
     }
     // Hand the shader to the graphics driver, which starts building it.
     begin() {
         const gl = this.gl;
-        this.held = false;
+        this.held = false; this.begunAt = performance.now();
         this.program = gl.createProgram();
         [gl.VERTEX_SHADER, gl.FRAGMENT_SHADER].forEach((kind, i) => {
             const shader = gl.createShader(kind);
@@ -2991,7 +3009,23 @@ class Pass {
         if (!Pass.begun) Pass.heldList = [...first.filter((pass) => pass && pass.held), ...Pass.heldList.filter((pass) => !first.includes(pass))];
         Pass.begun = true;
         Pass.building = Pass.building.filter((pass) => !pass.ready() && !pass.failed);
-        while (Pass.heldList.length && Pass.building.length < atOnce) { const pass = Pass.heldList.shift(); if (pass.held) { pass.begin(); Pass.building.push(pass); } }
+        if (Pass.heldList.length && Pass.heldList[0].blind) atOnce = Math.min(atOnce, 1);
+        // A scene someone is waiting for goes alone (Pass.asked): the driver builds one shader after another whatever it is handed, so every
+        // other one in the line made that scene later (Dec 31, 2026: Doodle eye picked first after opening came on after 11 s). So does a
+        // crystal picked by hand (Pass.wanted). What somebody picked doesn't wait for a free place either: only its own shaders count against
+        // atOnce (Flow, clicked while Doodle eye was being built, waited 7 s for one).
+        const now = performance.now(), asked = Pass.asked && now < Pass.asked.until ? Pass.asked : null, wanted = Pass.wanted && now < Pass.wanted.until ? Pass.wanted.passes : [];
+        const picked = [...(asked && !asked.first ? asked.passes : []), ...wanted], alone = asked || wanted.length ? [...(asked ? asked.passes : []), ...wanted] : null;
+        while (Pass.heldList.length) {
+            const mine = Pass.heldList.findIndex((pass) => picked.includes(pass)), at = mine >= 0 ? mine : alone ? Pass.heldList.findIndex((pass) => alone.includes(pass)) : 0;
+            if (at < 0) break;
+            if ((mine >= 0 && !Pass.heldList[at].blind ? Pass.building.filter((pass) => picked.includes(pass)).length : Pass.building.length) >= atOnce) break;
+            const pass = Pass.heldList.splice(at, 1)[0]; if (pass.held) { pass.begin(); Pass.building.push(pass); } }
+    }
+    // Shaders a crystal picked by hand waits for; asked again every frame until it can be drawn.
+    static want(passes) {
+        const now = performance.now(), had = Pass.wanted && now < Pass.wanted.until ? Pass.wanted.passes : [];
+        Pass.sooner(passes); Pass.wanted = { passes: [...new Set([...had, ...passes])], until: now + 300 };
     }
     // A held shader that is wanted now goes to the front of the line.
     static sooner(passes) { const wanted = passes.filter((pass) => pass && pass.held); if (wanted.length) Pass.heldList = [...wanted, ...Pass.heldList.filter((pass) => !wanted.includes(pass))]; }
@@ -3016,7 +3050,7 @@ class Pass {
             catch (e) { this.failed = true; console.error(e.message); return false; }
         }
         const gl = this.gl;
-        if (!gl.getProgramParameter(this.program, this.parallel.COMPLETION_STATUS_KHR)) return false;
+        if (this.blind ? performance.now() - this.begunAt < SETTINGS.start_up.ask_after_sec * 1000 : !gl.getProgramParameter(this.program, this.parallel.COMPLETION_STATUS_KHR)) return false;
         if (!gl.getProgramParameter(this.program, gl.LINK_STATUS)) {
             this.failed = true;
             console.error('shader: ' + this.shaders.map((shader) => gl.getShaderInfoLog(shader)).join(' ') + ' ' + gl.getProgramInfoLog(this.program));
@@ -3093,7 +3127,25 @@ function makeTarget(gl, width, height, mipmaps) {
     return { texture, framebuffer, width, height };
 }
 Pass.waitingList = [];
-Pass.heldList = []; Pass.building = []; Pass.begun = false;
+Pass.heldList = []; Pass.building = []; Pass.begun = false; Pass.asked = null; Pass.wanted = null;
+
+// Big files the first picture does without (Dec 31, 2026): the carved crystals and the Particle ball's points, 15 MB that stood
+// in front of the program itself, so on an ordinary line (25 Mbit) the page showed nothing for eleven seconds. Each is fetched
+// once, for Program and Preview together, by a script tag (a page opened from a plain file can do that where fetch can't).
+const LateFiles = {
+    asked: {}, failedAt: {},
+    load(src) {
+        if (this.asked[src]) return this.asked[src];
+        return (this.asked[src] = new Promise((done, fail) => {
+            const tag = document.createElement('script');
+            tag.onload = done;
+            tag.onerror = () => { delete this.asked[src]; this.failedAt[src] = performance.now(); fail(new Error(src + ' did not load')); };
+            tag.src = src; document.head.appendChild(tag);
+        }));
+    },
+    // One that did not come is asked for again only after start_up.late_retry_sec.
+    resting(src) { return src in this.failedAt && performance.now() - this.failedAt[src] < SETTINGS.start_up.late_retry_sec * 1000; },
+};
 
 // The Doodle eye scene (D55). DoodleInk draws a page of doodles live: every one is a shape the graphics card bends, so a leaf
 // can become a worm or a feather, and a mask a flower (doodle_ribbon*.glsl, doodle_shape*.glsl). Each page is dealt afresh.
@@ -4724,9 +4776,10 @@ class ParticleBall {
         this.shapeA = 0; this.shapeB = 0; this.shapeMix = 0; this.shapeBars = 0; this.changing = false; this.lastBurst = 0;
         // Model figures (Dec 18, 2026): points scattered over real 3D models, from models/ball_points.js. They are
         // figures 100 and up, in the order the file lists them; with no file there are none, and the drawn figures go on.
-        this.modelNames = Object.keys((typeof window !== 'undefined' && window.QRTZ_POINTS) || {});
+        // (Dec 31, 2026: the file comes after the first picture (Demo.loadLater), so the list is read when it is asked for.)
         this.modelTextures = {};
     }
+    get modelNames() { return Object.keys((typeof window !== 'undefined' && window.QRTZ_POINTS) || {}); }
     // Is the points' shader built? Never waits where the graphics driver can say (KHR_parallel_shader_compile).
     // A shader that failed says so once, in the console, and the ball keeps its glass body alone.
     pointsReady() {
@@ -5089,6 +5142,7 @@ class Demo {
     constructor(canvas, options = {}) {
         this.canvas = canvas;
         this.program = options.program || null;
+        this.preview = null; this.previewFirst = false; this.expectScene = null;      // the panel sets these on Program: see buildFirst
         this.ownDropUntil = -1;      // a drop of its own is up until then (tryDrop)
         this.fixedScene = null;
         this.paused = false;      // a paused Demo draws nothing (Preview with nothing staged)
@@ -5141,8 +5195,8 @@ class Demo {
         this.wholePass = cutAs('WHOLE');
         this.structurePass = new Pass(gl, S.STRUCTURE, true);
         this.modelDist = null; this.modelNormal = null;  // the cast model's grid, once loaded
-        this.models = {};  // each carved crystal's grid, by the shape's name: { dist, normal }
-        for (const [name, file] of Object.entries(SETTINGS.crystal.models)) this.loadModel(Object.assign({}, SETTINGS.crystal.model, { file }), name);
+        this.models = {};  // each carved crystal's grid, by the shape's name: { dist, normal }; fetched after the first picture (loadLater)
+        this.lateAsked = {}; this.lateDone = {}; this.lateAll = false;
         const C = window.QRTZ_SCENES;
         this.lensPass = new Pass(gl, C.LENS);
         this.mixPass = new Pass(gl, C.MIX);
@@ -5150,6 +5204,10 @@ class Demo {
         // in the background, and a scene that is not built yet is not changed to (sceneReady).
         this.scenePasses = { flow: new Pass(gl, C.FLOW, true), mandala: new Pass(gl, C.MANDALA, true), prism: new Pass(gl, C.PRISM_SCENE, true), cymatics: new Pass(gl, C.CYMATICS, true),
                              topography: new Pass(gl, C.TOPOGRAPHY, true), drip: new Pass(gl, C.DRIP, true), liquid: new Pass(gl, C.LIQUID, true), terrain: new Pass(gl, C.TERRAIN, true), vortex: new Pass(gl, C.VORTEX, true), city: new Pass(gl, C.CITY, true), door: new Pass(gl, C.DOOR, true), pipes: new Pass(gl, C.FIBRE, true), shadows: new Pass(gl, C.SHADOWS, true), funhouse: new Pass(gl, C.FUNHOUSE, true), video: new Pass(gl, C.VIDEO, true), oil: new Pass(gl, C.OIL, true), supernova: new Pass(gl, C.SUPERNOVA, true), ink: new Pass(gl, C.INK, true), doodle: new Pass(gl, C.DOODLE, true) };
+        // (Dec 31, 2026) Door to Narnia's main shader takes about twice as long to build as any other: 7 to 13 s on a fast desktop. Half
+        // of that is the smoothing of the door's edges, so the same shader without it (QUICK) is built first, the scene comes on with
+        // that one, and the full one takes over the moment it is built. start_up.door_quick 0: wait for the full one, as before.
+        this.doorQuickPass = SETTINGS.start_up.door_quick > 0 ? new Pass(gl, C.DOOR.replace('#version 300 es', '#version 300 es\n#define QUICK'), true) : null;
         this.inkSimPass = new Pass(gl, C.INK_SIM, true);   // the Ink scene's fluid (D54); made when the scene is first wanted
         this.fibreSpray = new FibreSpray(gl, C);           // Fibre optics as real strands (Dec 28, 2026); its shaders build in the background
         // The Garden (D89): its plants are points of light drawn the same way; its clock, its camera and the kick on its way up the stems.
@@ -5216,10 +5274,10 @@ class Demo {
         this.levelHoldPass = new Pass(gl, C.LEVEL_HOLD);    // the Shaders scene's brightness hold (deck.hold)
         this.gridLevelPass = new Pass(gl, C.GRID_LEVEL);    // the Grid's brightness hold (level_hold)
         this.organicPass = new Pass(gl, C.ORGANIC);
-        this.shardsPass = new Pass(gl, C.SHARDS);
-        this.shardsGlassPass = new Pass(gl, C.SHARDS_GLASS);
-        this.shardsFloatPass = new Pass(gl, C.SHARDS_FLOAT);
-        this.shardsSolidPass = new Pass(gl, C.SHARDS_SOLID);    // the fourth look: thick pieces of real glass (D60)
+        this.shardsPass = new Pass(gl, C.SHARDS, true);
+        this.shardsGlassPass = new Pass(gl, C.SHARDS_GLASS, true);
+        this.shardsFloatPass = new Pass(gl, C.SHARDS_FLOAT, true);
+        this.shardsSolidPass = new Pass(gl, C.SHARDS_SOLID, true);    // the fourth look: thick pieces of real glass (D60)
         this.floatState = { a: 0, b: 0, morph: 1, at: 0, bar: null, tumble: 0, dropped: false };      // the floating Shards' arrangement
         this.glass = new GlassBreak();
         this.cellLinesPass = new Pass(gl, C.CELL_LINES);
@@ -5240,10 +5298,19 @@ class Demo {
         this.ball = new ParticleBall(gl, SETTINGS.ball, C);
         // The Layers crystal: land cut into stacked contour slabs of glass. The land's height is
         // drawn into a small square image once a frame (topoLandPass), and the slabs read it.
-        this.topoLandPass = new Pass(gl, C.TOPO_LAND);
+        this.topoLandPass = new Pass(gl, C.TOPO_LAND, true);
         this.topoPass = new Pass(gl, C.TOPO, true);
         // Until that shader is built the Layers crystal waits (Motion.readyFor); asked for, it goes to the front of the line.
-        this.crystalReady = (name, wanted) => { if (name !== 'layers' || this.topoPass.ready()) return true; if (wanted && !this.topoPass.failed) Pass.sooner([this.topoPass]); return false; };
+        this.crystalReady = (name, wanted) => {
+            // A carved crystal waits for its file (Dec 31, 2026; loadLater), and one picked by hand has it fetched now.
+            let here = true;
+            if (SETTINGS.crystal.models[name]) { const slot = this.models[name]; here = !!(slot && slot.dist && slot.normal); if (!here && wanted) this.wantLate(name); }
+            // Its own shader: the skull, the quartz cluster and the eye share one, Layered stone has two. The other cuts are the gem's.
+            const parts = name === 'layers' ? [this.topoPass, this.topoLandPass] : SHAPE_NUMBERS[name] === SHAPE_NUMBERS.eyeball || SHAPE_NUMBERS[name] === SHAPE_NUMBERS.model ? [this.structurePass] : [];
+            if (parts.every((pass) => pass.ready())) return here;
+            if (wanted) Pass.want(parts.filter((pass) => !pass.failed));
+            return false;
+        };
         this.mood = new Mood(SETTINGS.mood);
         this.terrain = new Terrain(SETTINGS.topo, true);
         this.land = this.makeLand(Math.min(Math.max(Math.round(SETTINGS.topo.land_size), 64), 2048));
@@ -5273,7 +5340,7 @@ class Demo {
         this.hangingOn = false; this.hangingWanted = null; this.hangMix = 0;
         this.organicFlip = 0;   // which of the two Organic frames is the last one (its trail)
         this.brain = new SceneBrain();
-        this.brain.isReady = (name) => this.sceneReady(name);
+        this.brain.isReady = (name, look) => this.sceneReady(name, look);
         this.sceneState = { from: 'crystal', to: 'crystal', fade: 0, held: null, tempoPick: null, waiting: null };
         this.deckPasses = { oil_slick: new Pass(gl, C.OIL_SLICK), prism_rays: new Pass(gl, C.PRISM_RAYS), kaleidoscope: new Pass(gl, C.KALEIDOSCOPE), fluted: new Pass(gl, C.FLUTED), cut_glass: new Pass(gl, C.CUT_GLASS), infinity: new Pass(gl, C.INFINITY), ripples: new Pass(gl, C.RIPPLES) };
         this.sound = this.program ? this.program.sound : new Sound();
@@ -5704,9 +5771,27 @@ class Demo {
         const shot = (wide ? cc.wide : cc.close) || {}, pick = (range) => range[0] + (range[1] - range[0]) * Math.random();
         return { pitch: pick(shot.pitch || [0.5, 0.5]), dist: pick(shot.dist || [2, 2]), lens: shot.lens || 1.3, back: shot.look_back || 0 };
     }
+    // Door's shader: the full one, or the quick one until that is built.
+    get doorPass() { const full = this.scenePasses.door; return this.doorQuickPass && !full.ready() ? this.doorQuickPass : full; }
+    // Right after opening, while no scene is asked for: the scenes of start_up.build_first go alone too, one after the other.
+    // Program and Preview each build their own copy (two pictures can't share shaders in a browser). While clicks go to Preview
+    // (previewFirst, set by the panel) its copy goes first: Doodle eye took 17 s to come up there when it stood last (Dec 31, 2026).
+    // expectScene: the scene Program will need next, the one staged in Preview (for TAKE) or the one a shared look's link names.
+    buildFirst(st) {
+        // Asked anew every frame (`first` marks its own asking): when it waited for the last one to run out, there was a frame between the two
+        // in which any other big shader could start, and both then took twice as long.
+        if (this.program || (Pass.asked && !Pass.asked.first && performance.now() < Pass.asked.until)) return;
+        const open = (pass) => pass && !pass.built && !pass.failed && !pass.blind;
+        const needs = (d, n) => d.scenePassList(n).some(open) || (n === 'doodle' && !d.gemPass.blind && !d.scenePasses.doodle.failed && !d.doodle && !(d.doodleInk && d.doodleInk.ready));
+        const small = (d) => d.shardQuads ? [d.shardQuads.base, d.shardQuads.piece] : [];      // the crystal's break at a drop: built in no time
+        const line = this.expectScene ? [[this, this.expectScene]] : [], both = this.previewFirst && this.preview ? [this.preview, this] : [this];
+        for (const name of SETTINGS.start_up.build_first) for (const d of both) line.push([d, name]);
+        const next = line.find(([d, name]) => needs(d, name));
+        if (next) Pass.asked = { passes: [...this.scenePassList(st.from), ...this.scenePassList(st.to), this.gemPass, next[0].gemPass, ...small(this), ...small(next[0]), ...next[0].scenePassList(next[1])], first: true, until: performance.now() + 100 };
+    }
     // The passes a scene needs before it can show.
     scenePassList(name) {
-        return name === 'door' ? [this.scenePasses.door, this.doorLandPass, this.doorRidePass, this.doorFrontPass, this.doorSkyPass, this.doorCardsPass] : [this.scenePasses[name], name === 'ink' ? this.inkSimPass : null, name === 'oil' ? this.oilPaintPass : null, name === 'drip' ? this.dripSimPass : null, name === 'garden' ? this.gardenSpray.back : null, name === 'garden' ? this.gardenSpray.crystal : null, name === 'pipes' ? this.circuitSpray.back : null, name === 'pipes' ? this.circuitSpray.crystal : null];
+        return name === 'door' ? [this.doorQuickPass || this.scenePasses.door, this.doorLandPass, this.doorFrontPass, this.doorSkyPass, this.doorCardsPass, this.doorRidePass] : name === 'shards' ? [this.shardsPass, this.shardsGlassPass, this.shardsFloatPass, this.shardsSolidPass] : [this.scenePasses[name], name === 'ink' ? this.inkSimPass : null, name === 'oil' ? this.oilPaintPass : null, name === 'drip' ? this.dripSimPass : null, name === 'garden' ? this.gardenSpray.back : null, name === 'garden' ? this.gardenSpray.crystal : null, name === 'pipes' ? this.circuitSpray.back : null, name === 'pipes' ? this.circuitSpray.crystal : null];
     }
     // (Dec 31, 2026) The order the scenes' shaders are built in after opening. They were built in the order the scenes were written,
     // so the scenes that are not on the panel (the test build's short list hides fourteen) were built before some that are: Doodle eye
@@ -5716,7 +5801,14 @@ class Demo {
     // in the line): a third less for the graphics driver to build after opening, and Preview's shaders and Doodle eye's own, which
     // stand behind them, come sooner. 0: built after the others. Each engine (Program, Preview) sorts its own, as it is made.
     shadersShownFirst() {
-        if (!(SETTINGS.start_up.shown_first > 0) || !TEST_BUILD.on) return;
+        // Door's full shader comes last of all (its quick one goes with the scenes; render asks for the full one once Door shows). Where the
+        // browser stands still while a shader is built (Pass.blind) it is left out, and Door keeps the quick one.
+        if (this.doorQuickPass) { const full = this.scenePasses.door, held = Pass.heldList.includes(full); Pass.heldList = Pass.heldList.filter((pass) => pass !== full); if (held && !full.blind) Pass.heldList.push(full); }
+        // start_up.build_first (Dec 31, 2026): the scenes everyone is told to try first are built first, while the visitor is still at the
+        // start card. Doodle eye takes 9 s to build on a fast desktop, whatever else waits, and it stood near the end of the line.
+        const early = SETTINGS.start_up.build_first.flatMap((name) => this.scenePassList(name)).filter((pass) => pass && pass.held);
+        const inFront = () => { if (early.length && early[0].blind) return; Pass.heldList = [...early, ...Pass.heldList.filter((pass) => !early.includes(pass))]; };
+        if (!(SETTINGS.start_up.shown_first > 0) || !TEST_BUILD.on) { inFront(); return; }
         const rank = new Map();
         for (const band of SETTINGS.bpm_bands) for (const pass of this.scenePassList(band.name)) if (pass && pass.held && !rank.has(pass)) rank.set(pass, 0);
         for (const name of TEST_BUILD.hidden) for (const pass of this.scenePassList(name)) if (pass && pass.held && !rank.has(pass)) rank.set(pass, 1);
@@ -5724,19 +5816,32 @@ class Demo {
         const inOrder = slots.map((k) => Pass.heldList[k]).sort((a, b) => rank.get(a) - rank.get(b));
         slots.forEach((slot, k) => { Pass.heldList[slot] = inOrder[k]; });
         if (SETTINGS.start_up.hidden_wait > 0) Pass.heldList = Pass.heldList.filter((pass) => rank.get(pass) !== 1);
+        // Where the browser stands still while it builds (Pass.blind), Preview's copies are built only when they are asked for.
+        if (this.program && this.gemPass.blind) Pass.heldList = Pass.heldList.filter((pass) => !rank.has(pass));
+        inFront();
     }
     // Is a scene ready to be shown? One whose shader is still being built in the background is not, nor is the
     // Wheel door before its artwork is in; the scene on screen stays until it is. (One that failed to build doesn't hold up the rest.)
-    sceneReady(name) {
+    // look: only look, without asking for it (nothing is moved up in the line, no picture is fetched).
+    sceneReady(name, look = false) {
+        const ready = this.sceneReadyNow(name, look);
+        // While it waits for its shaders (not for its pictures) the other scenes' are held back (Pass.beginHeld).
+        if (!ready && !look) { const passes = this.scenePassList(name).filter((pass) => pass); if (passes.some((pass) => !pass.built && !pass.failed) || (name === 'doodle' && this.doodle && !this.doodle.settled)) Pass.asked = { passes: [this.gemPass, ...passes], until: performance.now() + 300 }; }
+        return ready;
+    }
+    sceneReadyNow(name, look) {
+        if (look && ((name === 'doodle' && !this.doodle) || (name === 'door' && !this.doorState.art))) return false;
         // A scene that is asked for has its shaders built next (they may still be held back in the first seconds after opening).
-        Pass.sooner(this.scenePassList(name));
+        if (!look) Pass.sooner(this.scenePassList(name));
         if (name === 'door' && !this.doorState.art) this.doorState.art = this.doorArt();
         if (name === 'ink' && !this.inkSimPass.ready() && !this.inkSimPass.failed) return false;
         if (name === 'drip' && !this.dripSimPass.ready() && !this.dripSimPass.failed) return false;
         if (name === 'oil' && !this.oilPaintPass.ready() && !this.oilPaintPass.failed) return false;
+        if (name === 'topography' && !this.topoLandPass.ready() && !this.topoLandPass.failed) { if (!look) Pass.sooner([this.topoLandPass]); return false; }
+        if (name === 'shards') return this.scenePassList(name).every((pass) => pass.ready() || pass.failed);
         if (name === 'doodle') { if (!this.doodle) this.doodle = new DoodlePage(this.gl, this.doodleInk); if (!this.doodle.settled) return false; }
-        const pass = this.scenePasses[name];
-        return !pass || pass.failed || (pass.ready() && (name !== 'door' || (this.doorPictures() && this.doorState.art.waiting <= 0 && [this.doorLandPass, this.doorRidePass, this.doorFrontPass, this.doorSkyPass, this.doorCardsPass].every((p) => p.ready() || p.failed))));
+        const pass = name === 'door' ? this.doorPass : this.scenePasses[name];
+        return !pass || pass.failed || (pass.ready() && (name !== 'door' || (this.doorPictures() && this.doorState.art.waiting <= 0 && [this.doorLandPass, this.doorFrontPass, this.doorSkyPass, this.doorCardsPass].every((p) => p.ready() || p.failed))));
     }
     // The pictures of a world: its door and its land. They are fetched before the scene first shows (the old scene stays up
     // meanwhile, for ten seconds at most), then always a world ahead.
@@ -5821,6 +5926,13 @@ class Demo {
     get scene() { return this.sceneState.from; }
     get sceneComing() { const s = this.sceneState; return s.from !== s.to ? s.to : s.waiting; }
     // The scene that was asked for and cannot show yet, because its shaders are still being built (or the Wheel door's pictures fetched); else null.
+    // How far a scene that is getting ready is: parts done, parts in all (its shaders, Doodle eye's drawings, Door's artwork).
+    sceneProgress(name) {
+        const parts = this.scenePassList(name).filter((pass) => pass).map((pass) => pass.built || pass.failed);
+        if (name === 'doodle') parts.push(!!(this.doodle && this.doodle.settled));
+        if (name === 'door') parts.push(!!(this.doorState.art && this.doorState.art.waiting <= 0));
+        return [parts.filter((done) => done).length, parts.length];
+    }
     get sceneBuilding() { const s = this.sceneState, name = s.from !== s.to ? null : s.waiting; return name && !this.sceneReady(name) ? name : null; }
     // Hold a scene: it comes in on the next bar and stays until another one or followTempo().
     // False if there's no such scene, or it's already held.
@@ -6228,8 +6340,8 @@ class Demo {
                 if (blend) gl.enable(gl.BLEND);
                 textures.uFrontIn = front.texture; textures.uLandIn = land.texture; textures.uRangeLight = ranges ? ranges.uRangeLight : art.uGround; textures.uRangeShape = ranges ? ranges.uRangeShape : art.uGround; textures.uRangeGround = ranges ? ranges.uRangeGround : art.uGround; textures.uRideIn = ride.texture;
             }
-            if (dc.level_hold > 0) this.drawHeld('door', dc, true, fb, width, height, now, (to) => this.scenePasses.door.draw(to, width, height, uniforms, textures));
-            else this.scenePasses.door.draw(fb, width, height, uniforms, textures);
+            if (dc.level_hold > 0) this.drawHeld('door', dc, true, fb, width, height, now, (to) => this.doorPass.draw(to, width, height, uniforms, textures));
+            else this.doorPass.draw(fb, width, height, uniforms, textures);
         } else if (name === 'ink') {
             const ic = SETTINGS.ink, gl = this.gl;
             if (!this.ink) this.ink = new InkFluid(gl, this.inkSimPass, (stage) => window.QRTZ_SCENES.INK_SIM.replace('#version 300 es', '#version 300 es\n#define STAGE ' + stage));
@@ -6661,6 +6773,24 @@ class Demo {
             }
         }
     }
+    // Fetch a crystal's own file if it is not here yet: a carved crystal's grid, or the Particle ball's points.
+    wantLate(name) {
+        const file = name === 'ball' ? 'models/ball_points' : SETTINGS.crystal.models[name];
+        if (!file || this.lateAsked[name] || LateFiles.resting(file + '.js')) return;
+        this.lateAsked[name] = true;
+        if (name !== 'ball') { this.models[name] = this.models[name] || {}; this.modelState = 'loading'; }
+        LateFiles.load(file + '.js').then(() => { this.lateDone[name] = true; if (name !== 'ball') this.loadModel(Object.assign({}, SETTINGS.crystal.model, { file }), name); },
+            (e) => { this.lateAsked[name] = false; if (name !== 'ball') this.modelState = 'failed: ' + e.message; console.warn('crystal file:', e.message); });
+    }
+    // Once a frame (Dec 31, 2026): the crystal on screen gets its file at once; the others the crystal can turn into follow one at a
+    // time, once the scenes' shaders are built and no scene is waiting for its own pictures.
+    loadLater(showing) {
+        this.wantLate(showing);
+        if (Pass.heldList.length || Pass.building.some((pass) => !pass.ready() && !pass.failed) || this.loadingScene || this.sceneBuilding || (this.program && !this.program.lateAll)) return;
+        const rest = SETTINGS.crystal.shapes.filter((name) => (name === 'ball' || SETTINGS.crystal.models[name]) && !this.lateDone[name]);
+        this.lateAll = !rest.length;
+        if (rest.length && !rest.some((name) => this.lateAsked[name])) { const next = rest.find((name) => !LateFiles.resting((name === 'ball' ? 'models/ball_points' : SETTINGS.crystal.models[name]) + '.js')); if (next) this.wantLate(next); }
+    }
     // The cast model's distance grid: half floats in a .dist file (R16F, which WebGL 2 filters
     // like any texture) and the folded normal as an 8-bit image, both from the project's atlas.
     loadModel(model, name = 'model') {
@@ -6858,6 +6988,7 @@ class Demo {
           this.motion.calm = follow(this.motion.calm || 0, want, dt, cfg.calm_sec || 2); }
         const values = this.motion.update(dt, beats.bpm, beats.barPhase, sound.levels.bass, sound.levels.mids, sound.levels.treble,
                                           beat, this.dropNow(sound), cfg);
+        this.loadLater(values.shapeName);
         const gl = this.gl, width = this.canvas.width, height = this.canvas.height, res = [width, height];
         const rad = Math.PI / 180;
         // The picture bends and waves with the music (photo_fx.glsl), as photos do in the project.
@@ -7535,8 +7666,9 @@ class Demo {
             dn.hop = follow(dn.hop, unit(dn.energy * 1.6), step, Math.max(dc.star_glide_sec, 0.1));
             // While it fades in over another scene the camera barely moves, so the open air is seen in full.
             const coming = this.sceneState.to === 'door' && this.sceneState.from !== 'door' ? dc.arrive : 1;
-            // Nor does it set off before the shader is built and the artwork is in.
-            const set = dn.art && dn.art.waiting <= 0 && this.scenePasses.door.ready();
+            // Nor does it set off before the shader is built and the artwork is in, the passage's too (Dec 31, 2026: from far off the open
+            // doorway is only light, so the scene no longer waits for the passage before it comes on; the camera does, before it goes near).
+            const set = dn.art && dn.art.waiting <= 0 && this.doorPass.ready() && (this.doorRidePass.ready() || this.doorRidePass.failed);
             if (dn.away < 3 && set) dn.zoom = (dn.zoom + step * coming * (dc.speed * (1 + (dc.bass_speed - 1) * dn.energy + dc.beat_speed * dn.punch) + dc.rush * dn.rush)) % 4096;
             dn.spinTo += step * (dc.turns + dc.mids_turns * dn.mids) + (beat ? dc.beat_step : 0);
             dn.spin = follow(dn.spin, dn.spinTo, step, 0.25);
@@ -7721,8 +7853,14 @@ class Demo {
         this.hangMix = Math.min(Math.max(this.hangMix + (this.hangingOn ? hangStep : -hangStep), 0), 1);
         this.motion.hang = ease(this.hangMix);
         let st = this.sceneState = this.brain.update(dt, beats.bpm, beats.barPhase, this.dropNow(sound), this.mood.value);
-        if (Pass.heldList.length) { Pass.beginHeld([this.scenePasses[st.from], this.scenePasses[st.to], this.gemPass, this.structurePass], SETTINGS.start_up.shaders_at_once); }
-        else if (!this.program && !this.doodleInk && !this.doodle && !Pass.building.some((pass) => !pass.ready() && !pass.failed)) this.doodleInk = new DoodleInk(this.gl);   // Doodle eye's own, last
+        if (Pass.heldList.length) this.buildFirst(st);
+        if (Pass.heldList.length) { Pass.beginHeld([...this.scenePassList(st.from), ...this.scenePassList(st.to), this.gemPass, this.structurePass], SETTINGS.start_up.shaders_at_once); }
+        // Doodle eye's own drawing shaders: right after its eyes' when it is one of the first to be built, else last.
+        const pre = this.previewFirst && this.preview;
+        if (pre && !pre.doodleInk && !pre.doodle && SETTINGS.start_up.build_first.includes('doodle') && pre.scenePasses.doodle.built && !pre.gemPass.blind) pre.doodleInk = new DoodleInk(pre.gl);
+        if (!this.program && !this.doodleInk && !this.doodle && Pass.begun && (((SETTINGS.start_up.build_first.includes('doodle') || this.expectScene === 'doodle') && this.scenePasses.doodle.built)
+            || (!Pass.heldList.length && !Pass.building.some((pass) => !pass.ready() && !pass.failed)))) this.doodleInk = new DoodleInk(this.gl);
+        if (st.from === 'door' && this.doorQuickPass && this.scenePasses.door.held && !this.scenePasses.door.blind) Pass.sooner([this.scenePasses.door]);
         this.loadingScene = null;
         if (this.fixedScene) {
             // Until a fixed scene is ready, the one before it stays up (the first time, whichever is).
