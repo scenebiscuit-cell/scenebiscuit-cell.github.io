@@ -1343,6 +1343,11 @@ const SETTINGS = {
     // video.director.sample). `auto_out`: scenes that start unticked under Auto's scenes on a new computer.
     test_build: { on: 1, scenes: ['doodle', 'door', 'ink', 'mandala', 'video', 'garden', 'grid', 'pipes', 'flow', 'organic', 'drip', 'deck'], experimental: ['video'], auto_out: ['video'] },
 
+    // settings.json "phone" (Jan 1, 2027): the website on a phone or an upright tablet (index.html, #phone_css). `clips`: 1 keeps the rolling
+    // clip memory there too (it encodes all the time, which costs battery). `buttons_fade_sec`: how long the buttons stay over a picture that
+    // fills the screen. `note_sec`: how long a note over the tabs stays. `keep_screen_on`: the website keeps any screen awake while music plays.
+    phone: { clips: 0, buttons_fade_sec: 3, note_sec: 7, keep_screen_on: 1 },
+
     // settings.json "speed_test" (Dec 30, 2026): the Speed test (speedtest.js; QRTZ > Speed test... in the app, ?speedtest=1 on
     // the website). Each scene is shown `settle_sec` then timed over `seconds` with `samples` frames, a drop half way when `drop` is 1,
     // at `size` whatever the window's size. A scene gets `start_wait_sec` to come on screen. `baseline_fps` and `smooth_fps` are the

@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>QRTZ · a music visualizer, light through a crystal</title>
 <meta name="description" content="QRTZ: live visuals for DJ sets, where every picture is light through a crystal that moves with the beat. Play the demo track or your own music and try the operator panel.">
 <meta property="og:title" content="QRTZ · a music visualizer, light through a crystal">
@@ -80,6 +80,9 @@
   .stage.preview .empty span { max-width: 46ch; }
   .stage.preview .empty b { color: var(--text-2); font-size: 14px; font-weight: 600; }
   .stage.preview:not(.idle) .empty { display: none; }
+  /* After a TAKE the last picture stays up, still, behind these words: shaded, so they can be read (Jan 1, 2027). */
+  .stage.preview .empty { background: rgba(8, 9, 12, 0.78); }
+  .stage.preview .tag { z-index: 1; }
   .c-staged { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
   .c-staged .card-head { margin: 0; }
   /* The switch: where clicks go. Green and pointing left for Preview, red and pointing right for
@@ -224,7 +227,7 @@
   .sliders { display: grid; gap: 6px; }
   .slider { display: grid; grid-template-columns: 62px 1fr 40px; align-items: center; gap: 8px; font-size: 13px; color: var(--text-2); }
   .slider output { font: 12px var(--mono); color: var(--muted); text-align: right; }
-  .slider .track { position: relative; height: 28px; display: flex; align-items: center; }
+  .slider .track { position: relative; height: 28px; display: flex; flex-direction: row; align-items: center; }
   .slider .track::before { content: ""; position: absolute; left: 50%; top: 7px; bottom: 7px; width: 1px; background: var(--muted); opacity: 0.6; }
   .slider input { width: 100%; margin: 0; accent-color: #8A90A0; background: transparent; cursor: pointer; position: relative; }
   .slider.changed input { accent-color: var(--wait); }
@@ -648,23 +651,15 @@
     .start .card .small, .start .card > p { display: none; }
     .start .btn.primary { min-height: 36px; }
   }
-  @media (max-width: 700px) {
-    .page { padding: 16px; }
-    .wordmark { font-size: 22px; }
-    .chips { justify-content: flex-start; }
-    /* Before any sound the start card needs more room than a 16:9 strip gives on a phone. */
-    .stage.standby { aspect-ratio: auto; min-height: 400px; }
-    .transport .actions { flex: 1 1 100%; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
-    .transport .actions .btn { padding: 0 6px; }
-    .log { flex-direction: column; gap: 6px; }
-    .log ol { flex-direction: column; }
-  }
   /* A smaller window (under 1100 px, where the vision-mixer layout no longer fits): the picture on
      the left, as big as the window allows, with Program and Preview tabs and a TAKE above it (the
      other picture keeps running, out of sight, so switching is instant); on the right a side
-     column, an Options drop-down and the card it picks, which scrolls on its own. Under 700 px
-     the side column goes under the picture. Nothing else scrolls, so the picture stays in view. */
-  .compact-only { display: none; }
+     column, an Options drop-down and the card it picks, which scrolls on its own. Nothing else
+     scrolls, so the picture stays in view. On the website a phone or an upright tablet gets the
+     phone layout instead (#phone_css, below). */
+  .compact-only, .phone-only, .phone-row, .phone-tabs, .phone-more, .phone-toast { display: none; }
+</style>
+<style id="compact_css">
   @media (max-width: 1099px) {
     html, body { height: 100%; overflow: hidden; }
     .page { max-width: none; height: 100vh; height: 100dvh; padding: 8px 10px; gap: 8px; display: grid;
@@ -734,14 +729,228 @@
     .bar .log ol { flex-direction: row; min-width: 0; overflow: hidden; white-space: nowrap; }
     .bar .log ol li + li { display: none; }
   }
-  /* Phones, and any upright window (a tablet held upright): one column, the picture across the
-     whole width and the cards under it, so no half of the screen sits empty. */
-  @media (max-width: 699px), (max-width: 1099px) and (orientation: portrait) {
+  /* The desktop app in an upright window: one column, the picture across the whole width and the
+     cards under it, so no half of the screen sits empty. */
+  @media (max-width: 1099px) and (orientation: portrait) {
     .main { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto 40vh auto auto minmax(0, 1fr);
             grid-template-areas: "tabs" "pic" "rail" "pick" "panel"; }
     .bar .transport { flex-wrap: wrap; }
     .transport .actions { flex: 1 1 100%; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
   }
+</style>
+<!-- The phone layout (Jan 1, 2027). The website only, on a phone or an upright tablet; the desktop app never goes this narrow. The picture comes first
+     and stays in sight; under it one row of big buttons (play, the sound, Drop, Dive, Orbit); then one subject at a time, picked with the tabs at
+     the thumb. Nothing scrolls inside a box: a subject that is longer than the screen scrolls with the page, under the picture. There is no
+     Preview and no TAKE here: every tap goes live. Turned sideways, or with a tap on the picture, the picture fills the screen and the buttons
+     fade (that is also how a phone mirrored to a TV should look). The script that switches it on is below; its tabs and buttons are in "The phone". -->
+<style id="phone_css" media="not all">
+  html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
+  html, body { height: auto; overflow: visible; }
+  body { overscroll-behavior-y: none; -webkit-tap-highlight-color: transparent; }
+  .wide-only, kbd, .view-bar, .panel-pick, .rail, .look-tabs, #preview_stage, .c-staged, .log, .clip-group, #stop, #output_button,
+  #show_scene, .c-controls .waves, .c-controls .install, .c-controls .install-state, #photo_remove, #photo_rescan, .strip-note, .keys-head kbd { display: none !important; }
+  .phone-only { display: revert; }
+  .btn, .phone-tab, .tab, .link-btn { touch-action: manipulation; }
+
+  /* --pic: how tall the picture is. What is left under it holds the twelve scenes without scrolling on most phones. */
+  .page { --pic: clamp(200px, calc(100vh - 424px), 60vh); --pic: clamp(200px, calc(100svh - 424px), 60svh); --tabs: calc(58px + env(safe-area-inset-bottom));
+          display: flex; flex-direction: column; gap: 0; max-width: none; height: auto; padding: 0 0 var(--tabs); }
+  .main, .lower { display: contents; }
+
+  /* The name and the tempo lie on the picture's top edge. */
+  .top { position: fixed; z-index: 21; top: calc(8px + env(safe-area-inset-top)); left: calc(14px + env(safe-area-inset-left)); right: 64px; height: 44px; flex-wrap: nowrap; gap: 12px; pointer-events: none; }
+  .wordmark { font-size: 20px; text-shadow: 0 1px 8px rgba(0, 0, 0, 0.7); }
+  .brand .sub, .top nav, #chip_wait, #chip_scene, #chip_level, #chip_beats, .chip .src, .chip.none, .chip.flag:not(.bad) { display: none; }
+  .chips { flex: 1 1 auto; flex-wrap: nowrap; justify-content: flex-end; gap: 6px; min-width: 0; overflow: hidden; }
+  .chip { height: 30px; padding: 0 10px; font-size: 12px; background: rgba(11, 12, 16, 0.62); border-color: rgba(236, 234, 228, 0.14); }
+  .chip.flag { background: rgba(42, 20, 20, 0.86); }
+
+  .monitors { position: sticky; top: 0; z-index: 20; display: block; background: var(--ground); }
+  .stage-box .stage, .stage-box .stage.idle { width: 100%; height: var(--pic); aspect-ratio: auto; border: 0; border-radius: 0; cursor: pointer; }
+  .stage.standby canvas { opacity: 1; }
+  html:not(.started) .stage canvas { height: 126%; top: -26%; }      /* the crystal stands clear of the card at the foot */
+  .stage .tag { display: none; }
+  .stage.blackout .tag { display: inline-flex; top: auto; bottom: 12px; left: auto; right: 12px; background: rgba(20, 22, 28, 0.85); border: 1px solid var(--button-border); }
+  .stage .fs { top: calc(8px + env(safe-area-inset-top)); right: calc(10px + env(safe-area-inset-right)); width: 44px; height: 44px; border-radius: 10px; }
+  .stage .caption { left: 10px; bottom: 10px; max-width: calc(100% - 20px); font-size: 12px; }
+  html[data-push=hand] .stage canvas, html[data-push=both] .stage canvas { touch-action: none; }
+
+  /* The row under the picture. */
+  .phone-row { display: grid; grid-template-columns: 48px minmax(0, 2fr) repeat(3, minmax(0, 1fr)); gap: 6px; padding: 8px 10px; }
+  .phone-row .btn { min-height: 48px; width: auto; padding: 0 6px; font-size: 14px; font-weight: 600; }
+  .phone-row #playpause { order: -1; }
+  .phone-row #phone_music { justify-content: flex-start; gap: 6px; padding: 0 7px; font-weight: 500; font-size: 13px; color: var(--text-2); }
+  .phone-row #phone_music span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .phone-row #phone_music svg { flex: none; width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
+  .phone-row #phone_music[aria-selected=true] { color: var(--text); border-color: var(--text-2); }
+  .phone-row #phone_next { display: none; }
+
+  /* The tabs at the thumb. */
+  .phone-tabs { position: fixed; z-index: 22; left: 0; right: 0; bottom: 0; height: var(--tabs); padding-bottom: env(safe-area-inset-bottom); display: grid; grid-template-columns: repeat(5, 1fr);
+                background: var(--log); border-top: 1px solid var(--card-border); }
+  .phone-tab { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; min-width: 0; padding: 0; background: none; border: 0; color: var(--muted); font: 500 11px/1 var(--sans); cursor: pointer; }
+  .phone-tab svg { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
+  .phone-tab[aria-selected=true] { color: var(--text); box-shadow: inset 0 2px 0 var(--text); }
+
+  /* One subject at a time. */
+  .lower > .card, .bar { display: none; background: none; border: 0; border-radius: 0; padding: 6px 12px 16px; }
+  html[data-tab=scene] .c-look, html[data-tab=crystal] .c-look, html[data-tab=colours] .c-look, html[data-tab=pictures] .c-photos,
+  html[data-tab=more] .phone-more, html[data-tab=more] .c-controls, html[data-tab=sound] .c-inputs { display: block; }
+  html[data-tab=sound] .bar { display: block; }
+  .c-look > .part { display: none; margin: 0; padding: 0; border: 0; }
+  html[data-tab=scene] .c-scene, html[data-tab=crystal] .c-crystal, html[data-tab=colours] .c-colours, html[data-tab=colours] .c-finish { display: block; }
+  html[data-tab=colours] .c-finish { margin-top: 20px; }
+  .card-head { align-items: center; min-height: 40px; margin: 0 0 6px; }
+  .card-head h2 { font-size: 15px; letter-spacing: 0; text-transform: none; color: var(--text); }
+  .card-head .note { flex: 1; text-align: left; }
+  .follow { min-height: 36px; padding: 0 20px 0 14px; font-size: 13px; }
+  .follow + .follow { margin-left: 0; }
+  .follow[aria-pressed=true] { background: #262A34; border-color: #3A4050; }
+  .link-btn { min-height: 40px; padding: 0 4px; font-size: 14px; }
+  .lower .grid { gap: 6px; }
+  .lower .grid.four, .lower .c-crystal .grid.two { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .lower .grid .btn { min-height: 46px; padding: 0 4px; font-size: 13px; }
+  .lower .c-colours .grid.two { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+  .lower .grid .btn.palette { min-height: 56px; padding: 12px 4px 6px; font-size: 12px; }
+  .c-finish .grid.four { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+  .lower .c-finish .grid .btn { min-height: 44px; }
+  .scene-note { font-size: 13px; }
+  .own-colours { gap: 10px 14px; margin-top: 12px; font-size: 13px; }
+  .own-colours .note { flex: 1 1 100%; color: var(--muted); }
+  .own-colours input[type=color] { width: 44px; height: 40px; }
+  .own-colours label { flex-direction: column; gap: 3px; font-size: 12px; }
+  .own-colours .btn { min-height: 40px; margin-left: auto; padding: 0 14px; }
+  #look_tune { width: 100%; margin-top: 8px; }
+  #look_tune[aria-expanded=false] + .look-sliders { display: none; }
+  .look-sliders { margin-top: 12px; }
+  .look-sliders label { min-height: 40px; font-size: 13px; }
+  /* Auto's list: in the page's own flow, not a panel over it. */
+  .rotation { margin-top: 10px; font-size: 13px; }
+  .rotation summary { min-height: 40px; display: flex; align-items: center; gap: 6px; }
+  .rotation summary::before { content: "\25B8"; } .rotation[open] summary::before { content: "\25BE"; }
+  .rotation > .rotation-list, .rotation[open] > .rotation-list { position: static; width: auto !important; max-height: none !important; grid-template-columns: repeat(2, minmax(0, 1fr)); padding: 0; border: 0; background: none; box-shadow: none; }
+  .rotation-list label { min-height: 40px; font-size: 14px; }
+  .rotation-list input { width: 18px; height: 18px; }
+
+  .c-photos .tabs { gap: 6px; }
+  .tab { min-height: 40px; padding: 0 12px; font-size: 14px; letter-spacing: 0; text-transform: none; }
+  .deck-strip { grid-auto-flow: row; grid-auto-columns: auto; grid-template-columns: repeat(3, minmax(0, 1fr)); overflow: visible; padding: 0; }
+  .tile { font-size: 12px; }
+  .photo-actions { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); margin-top: 10px; }
+  .photo-actions .btn { min-height: 44px; font-size: 13px; }
+
+  /* The sound: what is playing and where it comes from, then what QRTZ hears. */
+  .bar { order: 1; }
+  .lower > .card { order: 2; }
+  .bar .transport { background: none; border: 0; padding: 0; gap: 12px; }
+  .bar .track { flex: 1 1 100%; padding-top: 10px; }
+  .bar .trackline { font-size: 14px; }
+  .transport .actions { flex: 1 1 100%; display: grid; grid-template-columns: repeat(auto-fit, minmax(30%, 1fr)); gap: 6px; }
+  .transport .actions .btn { min-height: 52px; padding: 0 6px; font-size: 13px; }
+  .c-inputs .live-crystal, .c-inputs .link-note, #gain { display: none; }
+
+  /* More: the links, the two switches, then the sliders. */
+  .more-links, .more-moves { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+  .more-moves { margin-top: 16px; }
+  .more-links .btn, .more-moves .btn { min-height: 48px; }
+  a.btn:hover { text-decoration: none; }
+  .c-controls .slider { grid-template-columns: 66px 1fr 46px; font-size: 14px; }
+  .c-controls .slider .track { height: 40px; }
+  .c-controls .slider .track::before, .c-controls .slider .live-tick { top: 12px; bottom: 12px; }
+  .c-controls .btn, .c-controls .name input[type=text] { min-height: 44px; font-size: 13px; }
+  .c-controls .push, .c-controls .mood, .c-controls .name { margin-top: 18px; gap: 6px; }
+  .c-controls .push { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+  .c-controls .push > span { grid-column: 1 / -1; }
+  .c-controls .push > span, .c-controls .mood .mood-head { font-size: 13px; color: var(--text-2); }
+  .c-controls .phone-note { margin: 6px 0 0; font-size: 12px; color: var(--muted); }
+  .c-controls .look { gap: 6px; margin-top: 6px; }
+  input[type=text], input[type=search], textarea, .share-body input, .share-body textarea, .keys-head .guide-find { font-size: 16px !important; }   /* under 16 px an iPhone zooms the page in when one is tapped */
+
+  /* Before there is any sound: the picture fills the screen, with the three ways to start at its foot. */
+  html:not(.started), html:not(.started) body { overflow: hidden; }
+  html:not(.started) .page { --pic: 100vh; --pic: 100svh; padding: 0; }
+  html:not(.started) :is(.phone-row, .phone-tabs, .bar, .stage .fs, .stage .caption, .lower > .card) { display: none !important; }
+  .start { align-items: flex-end; padding: 12px 12px calc(16px + env(safe-area-inset-bottom)); }
+  .start .card { gap: 10px; max-width: 480px; margin: 0 auto; padding: 16px; background: rgba(13, 14, 19, 0.82); -webkit-backdrop-filter: blur(14px); backdrop-filter: blur(14px); }
+  .start h2, .start #slow_browser { display: none; }
+  .start p { font-size: 15px; color: var(--text); }
+  .start .small { font-size: 12px; }
+  .start .pair { grid-template-columns: 1fr 1fr; }
+  .start .pair .btn { min-height: 52px; }
+
+  /* The picture alone: sideways, or after a tap on it. */
+  html.immersive, html.immersive body { overflow: hidden; }
+  html.immersive .page { --pic: 100vh; --pic: 100dvh; padding: 0; }
+  html.immersive .monitors { position: fixed; inset: 0; z-index: 30; background: #000; }
+  html.immersive .top { z-index: 31; }
+  html.immersive :is(.phone-tabs, .bar, .stage .caption, .lower > .card) { display: none !important; }
+  html.immersive .phone-row { position: absolute; left: 0; right: 0; bottom: 0; grid-template-columns: 48px repeat(4, minmax(0, 1fr)); max-width: 560px; margin: 0 auto;
+                              padding: 8px max(10px, env(safe-area-inset-right)) calc(12px + env(safe-area-inset-bottom)) max(10px, env(safe-area-inset-left)); }
+  html.immersive .phone-row #phone_music { display: none; }
+  html.immersive .phone-row #phone_next { display: inline-flex; }
+  html.immersive .phone-row .btn { background: rgba(20, 22, 28, 0.78); border-color: rgba(236, 234, 228, 0.16); }
+  .phone-row, .top, .stage .fs { transition: opacity 0.35s; }
+  html.immersive.quiet :is(.phone-row, .top, .stage .fs) { opacity: 0; pointer-events: none; }
+
+  /* A word from QRTZ that can't wait for the log: the microphone is blocked, a file won't open. */
+  .phone-toast { position: fixed; z-index: 40; left: 12px; right: 12px; bottom: calc(68px + env(safe-area-inset-bottom)); max-width: 480px; margin: 0 auto; padding: 12px 14px; border-radius: 10px;
+                 background: #2A2010; border: 1px solid #5A4418; color: var(--text); font-size: 14px; }
+  html:not(.started) .phone-toast { top: calc(64px + env(safe-area-inset-top)); bottom: auto; }
+
+  /* The guide and the share sheet: the whole screen, scrolling as one page. */
+  .keys-panel { width: 100vw; max-width: none; height: 100vh; height: 100dvh; max-height: none; margin: 0; padding: 0 14px calc(20px + env(safe-area-inset-bottom)); border: 0; border-radius: 0; }
+  .keys-head { position: sticky; top: 0; z-index: 2; margin: 0 -14px 12px; padding: calc(10px + env(safe-area-inset-top)) 14px 10px; gap: 8px 12px; background: var(--ground); border-bottom: 1px solid var(--card-border); }
+  .keys-head h2 { font-size: 16px; letter-spacing: 0; text-transform: none; color: var(--text); }
+  .keys-head .note { display: none; }
+  .keys-head .guide-find { order: 3; flex: 1 1 100%; width: auto; max-width: none; min-height: 44px; }
+  .help-cards { grid-template-columns: 1fr 1fr; gap: 6px; }
+  .help-card { min-height: 44px; justify-content: center; padding: 6px 10px; }
+  .help-card span, .help-card[data-help=stage], .help-card[data-help=keys], .help-card[data-help=screens] { display: none; }
+  .help-topic { scroll-margin-top: 130px; }
+  .help-topic p, .help-topic li, .help-topic dt, .help-topic dd { font-size: 14px; }
+  .share-body { grid-template-columns: minmax(0, 1fr); gap: 8px; }
+  .share-body .btn { min-height: 44px; }
+  #share_send:not(.can) { display: none; }
+  .share-body label { font-size: 14px; }
+  .share-saved { max-height: none; }
+  .share-row { flex-wrap: wrap; } .share-row .btn { flex: 1 1 140px; }
+
+  /* A small phone (an iPhone SE): a little less picture and lower buttons, so the twelve scenes still fit. */
+  @media (max-height: 600px) {
+    .page { --pic: max(172px, 32vh); }
+    .phone-row { padding-top: 6px; padding-bottom: 4px; }
+    .lower .grid .btn { min-height: 42px; }
+    .lower .grid { gap: 5px; }
+    .card-head { margin-bottom: 2px; }
+  }
+  /* An upright tablet has the width for twice as many across. */
+  @media (min-width: 600px) {
+    .lower .grid.four, .lower .c-crystal .grid.two { grid-template-columns: repeat(6, minmax(0, 1fr)); }
+    .lower .c-colours .grid.two, .c-finish .grid.four { grid-template-columns: repeat(8, minmax(0, 1fr)); }
+    .deck-strip { grid-template-columns: repeat(6, minmax(0, 1fr)); }
+    .rotation > .rotation-list, .rotation[open] > .rotation-list { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+    .more-links { grid-template-columns: repeat(4, 1fr); }
+    .lower > .card, .bar { padding-left: 20px; padding-right: 20px; }
+    .phone-row { padding-left: 20px; padding-right: 20px; }
+  }
+</style>
+<script>
+  // Which layout a narrow window gets. On the website a phone or an upright tablet gets the phone layout above; the desktop app, and a window
+  // wider than it is tall, keep the smaller panel (#compact_css). Chosen here, before anything is drawn, and again whenever the window changes.
+  (function () {
+    const root = document.documentElement, narrow = matchMedia('(max-width: 699px), (max-width: 1099px) and (orientation: portrait), (max-width: 1099px) and (max-height: 499px) and (pointer: coarse)');
+    const choose = () => {
+      const phone = narrow.matches && !window.qrtzApp;
+      root.classList.toggle('phone', phone);
+      document.getElementById('phone_css').media = phone ? 'all' : 'not all';
+      document.getElementById('compact_css').media = phone ? 'not all' : 'all';
+    };
+    root.dataset.tab = 'scene';
+    choose();
+    narrow.addEventListener('change', choose);
+  })();
+</script>
+<style>
   @media (prefers-reduced-motion: reduce) {
     *, *::before, *::after { transition: none !important; animation: none !important; }
   }
@@ -756,7 +965,7 @@
       <span class="chip" id="chip_scene" hidden><i class="dot red"></i>Scene: <b id="chip_scene_name">Crystal</b></span>
       <span class="chip level" id="chip_level" hidden title="The whole mix as it comes in, before the auto gain"><span>Level</span><span class="meter m-level" id="m_level"><i></i><b></b></span></span>
       <span class="chip flag" id="chip_flag" hidden></span>
-      <span class="chip" id="chip_tempo" hidden><i class="dot amber" id="tempo_dot"></i><span><span class="mono" id="chip_bpm">---</span> BPM · <span id="chip_source">demo track</span></span></span>
+      <span class="chip" id="chip_tempo" hidden><i class="dot amber" id="tempo_dot"></i><span><span class="mono" id="chip_bpm">---</span> BPM<span class="src"> · <span id="chip_source">demo track</span></span></span></span>
       <span class="chip beats" id="chip_beats" hidden role="img" aria-label="Beat counter"><i></i><i></i><i></i><i></i></span>
     </div>
     <nav>
@@ -836,15 +1045,20 @@
             <p>Give the crystal some sound and it starts to move.</p>
             <button class="btn primary" id="demo_track" title="Play the built-in track, to see QRTZ move straight away">Play the demo track</button>
             <div class="pair">
-              <button class="btn" data-open="track" title="Play a music file from this computer">Open a track</button>
-              <button class="btn" data-mic title="Listen to the room through the microphone">Microphone</button>
-              <button class="btn" data-system>Computer sound</button>
+              <button class="btn" data-open="track" title="Play a music file from this computer"><span class="wide-only">Open a track</span><span class="phone-only">Play my music</span></button>
+              <button class="btn" data-mic title="Listen to the room through the microphone"><span class="wide-only">Microphone</span><span class="phone-only">Listen to the room</span></button>
+              <button class="btn wide-only" data-system>Computer sound</button>
             </div>
             <p class="small">Sound stays in your browser. Nothing is uploaded.</p>
             <p class="small" id="slow_browser" hidden>This browser prepares the scenes slowly, and the picture stops for a moment at each one. QRTZ starts much faster in Chrome or Edge.</p>
           </div>
         </div>
       </div>
+      </div>
+      <!-- The phone's row under the picture. Play, Drop, Dive and Orbit are the panel's own buttons, moved in here while the phone layout is on. -->
+      <div class="phone-row" id="phone_row">
+        <button class="btn" id="phone_music" aria-selected="false" title="The sound: what QRTZ is listening to"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M6 12.5V3.5l7-1.5v9"/><circle cx="4" cy="12.5" r="2"/><circle cx="11" cy="11" r="2"/></svg><span id="phone_source">Sound</span></button>
+        <button class="btn" id="phone_next" title="The next scene">Next scene</button>
       </div>
     </div>
 
@@ -901,6 +1115,7 @@
         <section class="part c-finish" aria-labelledby="h_finish">
           <div class="card-head"><h2 id="h_finish">Filter</h2><button class="link-btn" id="look_reset" title="Back to the Film filter, the one QRTZ starts with">Reset</button></div>
           <div class="grid four" id="looks"></div>
+          <button class="btn phone-only" id="look_tune" aria-expanded="false">Fine-tune the filter</button>
           <div class="look-sliders" id="look_sliders"></div>
         </section>
       </div>
@@ -938,6 +1153,17 @@
         </div>
       </section>
 
+      <!-- The phone's More tab: what has no place of its own there, then the Controls card under it. -->
+      <section class="card phone-more" aria-label="More">
+        <div class="more-links">
+          <button class="btn" id="more_tv">Show on a TV</button>
+          <button class="btn" id="more_share">Share this look</button>
+          <button class="btn" id="more_guide">Guide</button>
+          <a class="btn" href="how.html" target="qrtz_how">How it works</a>
+        </div>
+        <div class="more-moves"></div>      <!-- Blackout and Hanging light are moved in here by the script. -->
+      </section>
+
       <section class="card c-controls" aria-labelledby="h_controls">
         <div class="card-head"><h2 id="h_controls">Controls</h2><button class="link-btn" id="controls_reset" title="Every slider back to ×1">Reset</button></div>
         <div class="waves" role="group" aria-label="Waves: the shape of the waves that blend the picture with its mirrored copy" id="waves"></div>
@@ -950,6 +1176,7 @@
           <button class="btn" data-push="sound" aria-pressed="false" title="Only the music pushes the picture: the kicks, the mids and the drops">Sound</button>
           <button class="btn" data-push="both" aria-pressed="false" title="Your hand and the music both push the picture">Both</button>
         </div>
+        <p class="phone-only phone-note">Hand: your finger stirs the picture. Sound: the kicks do.</p>
         <!-- Mood (D36): the look follows the kind of music, or is held at one kind by hand. -->
         <div class="mood" role="group" aria-labelledby="h_mood">
           <div class="mood-head"><span id="h_mood" title="How loose or hard the look is: it follows the tempo and how hard the music hits, or you hold it">Mood</span><span id="mood_state" aria-live="off"></span></div>
@@ -1023,9 +1250,9 @@
           </span>
         </div>
         <button class="btn" id="demo_again">Demo track</button>
-        <button class="btn" data-open="track" title="Play a music file from this computer">Open a track</button>
-        <button class="btn" data-mic title="Listen to the room through the microphone">Microphone</button>
-        <button class="btn" data-system title="Listen to what this computer is playing: Spotify, YouTube, DJ software">Computer sound</button>
+        <button class="btn" data-open="track" title="Play a music file from this computer"><span class="wide-only">Open a track</span><span class="phone-only">My music</span></button>
+        <button class="btn" data-mic title="Listen to the room through the microphone"><span class="wide-only">Microphone</span><span class="phone-only">Listen to the room</span></button>
+        <button class="btn wide-only" data-system title="Listen to what this computer is playing: Spotify, YouTube, DJ software">Computer sound</button>
       </div>
     </div>
     <section class="log" aria-label="Log">
@@ -1036,6 +1263,16 @@
       <span class="fps mono" id="fps"></span>
     </section>
   </footer>
+
+  <!-- The phone's tabs, at the thumb. -->
+  <div class="phone-tabs" id="phone_tabs" role="tablist" aria-label="What to change">
+    <button class="phone-tab" role="tab" data-tab="scene" aria-selected="true"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l9 5-9 5-9-5zM3 12.5l9 5 9-5M3 17l9 5 9-5"/></svg>Scenes</button>
+    <button class="phone-tab" role="tab" data-tab="crystal" aria-selected="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4h10l4 6-9 11L3 10zM3 10h18M9 10l3 11 3-11-3-6z"/></svg>Crystal</button>
+    <button class="phone-tab" role="tab" data-tab="colours" aria-selected="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3c4 5 6 7.800 6 11a6 6 0 0 1-12 0c0-3.200 2-6 6-11zM9 14.500a3 3 0 0 0 3 3"/></svg>Colours</button>
+    <button class="phone-tab" role="tab" data-tab="pictures" aria-selected="false"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4.500" width="18" height="15" rx="2.500"/><circle cx="8.500" cy="9.500" r="1.500"/><path d="M3.500 17.500l5-4.500 3.500 3 4-4 4.500 4.500"/></svg>Pictures</button>
+    <button class="phone-tab" role="tab" data-tab="more" aria-selected="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="17" r="2"/></svg>More</button>
+  </div>
+  <p class="phone-toast" id="phone_toast" role="status" hidden></p>
 
 <!-- The whole log: every message this session, newest first. -->
 <dialog class="keys-panel" id="log_panel" aria-labelledby="log_title">
@@ -1057,11 +1294,12 @@
   <div class="share-body">
     <label for="share_link">Send this link to a friend. It opens QRTZ looking like this</label>
     <input class="mono" id="share_link" readonly>
+    <button class="btn primary phone-only" id="share_send">Send it</button>
     <button class="btn" id="share_copy">Copy the link</button>
     <label for="share_paste">Got a link from a friend? Paste it here</label>
     <textarea class="mono" id="share_paste" rows="1" placeholder="a QRTZ link, or several, one a line" autocomplete="off" spellcheck="false"></textarea>
     <button class="btn" id="share_use">Use it</button>
-    <label>Your saved looks, kept on this computer</label>
+    <label>Your saved looks, kept on this device</label>
     <div class="share-saved" id="share_saved"></div>
     <div class="share-row"><button class="btn" id="share_keep" title="Keeps the look on Program in the list">Save this look</button><button class="btn" id="share_all" title="Copies every saved look as links, one a line, to send to a friend">Copy them all</button></div>
     <p class="note" id="share_said" aria-live="polite"></p>
@@ -1093,19 +1331,28 @@
     <button class="help-card" role="tab" data-help="sound" aria-selected="false"><b>Sound and tempo</b><span>Tracks, microphone, Ableton Link</span></button>
     <button class="help-card" role="tab" data-help="share" aria-selected="false"><b>Share and record</b><span>Looks for friends, clips, video</span></button>
     <button class="help-card" role="tab" data-help="screens" aria-selected="false"><b>Screens and phone</b><span>The venue's displays, phone remote</span></button>
+    <button class="help-card" role="tab" data-help="tv" aria-selected="false"><b>On a TV</b><span>From a phone or a laptop, and the music</span></button>
     <button class="help-card" role="tab" data-help="keys" aria-selected="false"><b>Keys</b><span>Every shortcut, by group</span></button>
   </div>
   <p class="help-lead guide-none" id="guide_none" hidden>Nothing in the guide matches that. Try one word, such as <b>drop</b> or <b>photo</b>.</p>
 
   <div class="help-topic" data-topic="start">
-    <section class="keys-group"><h3>The first minute</h3><ol>
+    <section class="keys-group phone-only"><h3>The first minute</h3><ol>
+      <li><b>Give it sound.</b> Play the demo track or your own music, or choose <b>Listen to the room</b> and it follows the music around you.</li>
+      <li><b>Pick a scene.</b> It comes in on the next bar. <b>Auto</b> lets QRTZ choose by itself.</li>
+      <li><b>Play with it.</b> <b>Drop</b> breaks the crystal, <b>Dive</b> zooms in, <b>Orbit</b> circles it.</li>
+      <li><b>Fill the screen.</b> Tap the picture, or turn the phone sideways. A tap brings the buttons back.</li>
+      <li><b>Add a photo.</b> In <b>Pictures</b>, tap <b>+ Add</b>. The crystal bends it.</li>
+    </ol>
+    <p class="guide-foot">The full panel, with a Preview picture to try things on first, opens on a laptop.</p></section>
+    <section class="keys-group wide-only"><h3>The first minute</h3><ol>
       <li><b>Give it sound.</b> In the bottom bar, click <b>Demo track</b>, <b>Open a track</b>, <b>Microphone</b> or <b>Computer sound</b>.</li>
       <li><b>Give it a picture.</b> Click one in <b>Photos</b>, or drop your own pictures on the window.</li>
       <li><b>Try a change.</b> Click a scene, a crystal or a palette. It shows in <b>Preview</b>, on the left, first.</li>
       <li><b>Send it out.</b> Press <b>TAKE</b>. On the next bar it lands in <b>Program</b>, on the right: what the audience sees.</li>
       <li><b>Fill the screen.</b> Click the screen button on Program. Esc brings the panel back.</li>
     </ol></section>
-    <section class="keys-group"><h3>Where things are</h3><dl>
+    <section class="keys-group wide-only"><h3>Where things are</h3><dl>
       <div><dt>Top</dt><dd>Preview on the left, Program on the right, TAKE and the live buttons between them.</dd></div>
       <div><dt>Middle</dt><dd>What the picture is made of: Scene, Crystal, Colours, Photos, Album art, Shaders and Textures.</dd></div>
       <div><dt>Right</dt><dd>Controls: the sliders, Push, Mood and your name.</dd></div>
@@ -1288,6 +1535,29 @@
     <details class="more"><summary>Good to know</summary><p>Five wrong PINs lock that phone out for a minute. The first time, Windows may ask whether QRTZ may use the network: allow Private networks.</p></details></section>
   </div>
 
+  <div class="help-topic" data-topic="tv" hidden>
+    <p class="help-lead">A phone or a laptop hears the music and draws the picture; the TV shows it.</p>
+    <section class="keys-group"><h3>From a phone, no cable</h3><ol>
+      <li>Open QRTZ on the phone and choose <b>Listen to the room</b>. It hears the music through the phone's microphone.</li>
+      <li>Mirror the phone to the TV. iPhone: Control Centre, <b>Screen Mirroring</b> (the TV needs AirPlay). Android: <b>Cast</b> or <b>Smart View</b> in the quick settings.</li>
+      <li>Turn the phone sideways. The picture fills the TV and the buttons fade. A tap brings them back.</li>
+      <li>Leave it plugged in, with QRTZ on the screen.</li>
+    </ol></section>
+    <section class="keys-group"><h3>From a laptop</h3><dl>
+      <div><dt>HDMI cable</dt><dd>The best picture, with no delay. Set the TV as a second screen, open the <b>output window</b> (the screen button on Program), drag it to the TV and press F11. In the app: <b>Picture</b> menu, <b>Output on Display 2</b>.</dd></div>
+      <div><dt>Windows, no cable</dt><dd>Press Windows key + K and choose the TV, then the same as with a cable.</dd></div>
+      <div><dt>Mac, no cable</dt><dd>Control Centre, <b>Screen Mirroring</b>, choose the TV, then the same as with a cable.</dd></div>
+      <div><dt>Chromecast, Google TV</dt><dd>In Chrome's menu choose <b>Cast</b>, then the TV, with QRTZ full screen.</dd></div>
+    </dl>
+    <p class="guide-foot">Without a cable the picture reaches the TV a little late, so it can trail the beat. Use a cable for a show.</p></section>
+    <section class="keys-group"><h3>Where the music comes from</h3><dl>
+      <div><dt>Playing in the room</dt><dd><b>Microphone</b> (on a phone: <b>Listen to the room</b>).</dd></div>
+      <div><dt>On the same laptop</dt><dd><b>Computer sound</b>: Spotify, YouTube or DJ software.</dd></div>
+      <div><dt>From a DJ mixer</dt><dd>A cable from the mixer's booth or record output into the laptop's sound input, then <b>Microphone</b>. The cleanest sound for a show.</dd></div>
+    </dl></section>
+    <section class="keys-group"><h3>The TV's own browser</h3><p>Not advised. A TV's chip is much weaker than a phone's or a laptop's, and its browser can't hear the room.</p></section>
+  </div>
+
   <div class="help-topic" data-topic="keys" hidden>
     <p class="help-lead">Keys work while this window is in front; click it once first. Greyed ones aren't in the app yet.</p>
     <div class="keys-groups" id="keys_groups"></div>
@@ -1317,6 +1587,16 @@
   // The log bar: the last three events, newest first.
   // The bar shows the last log_lines messages; All shows the session's last log_keep.
   const logList = $('log'), entries = [];
+  // The phone layout (#phone_css) has no log, so the few lines a person has to act on come up as a note over the tabs, for a while.
+  const isPhone = () => document.documentElement.classList.contains('phone');
+  let sayTimer = null;
+  function phoneSay(text) {
+    if (!isPhone() || !/^(no microphone|could not|no sound|The graphics chip)/.test(text)) return;
+    const box = $('phone_toast');
+    box.textContent = /^no microphone/.test(text) ? "QRTZ can't hear the microphone. Allow it for this site in the browser's settings, then try again." : text[0].toUpperCase() + text.slice(1);
+    box.hidden = false; box.style.display = 'block';
+    clearTimeout(sayTimer); sayTimer = setTimeout(() => { box.hidden = true; }, SETTINGS.phone.note_sec * 1000);
+  }
   const logItem = (e) => { const li = document.createElement('li'), t = document.createElement('time'); t.textContent = e.time; li.append(t, e.text); return li; };
   function log(text) {
     const d = new Date(), pad = (n) => String(n).padStart(2, '0');
@@ -1324,6 +1604,7 @@
     entries.length = Math.min(entries.length, 200);
     logList.replaceChildren(...entries.slice(0, 3).map(logItem));
     if ($('log_panel') && $('log_panel').open) $('log_list').replaceChildren(...entries.map(logItem));
+    phoneSay(text);
   }
   // Late frames (D14's full-screen slowdown, Dec 15, 2026): when Program's frames come late, the log says
   // how many, how late and what was showing, so a slowdown can be told from a feeling. The engine
@@ -1370,6 +1651,7 @@
   // through preload.js's window.qrtzClips); the website downloads it.
   const CL = SETTINGS.clips;
   const clipsMissing = !CL.enabled ? 'turned off in settings.json (clips.enabled)'
+    : document.documentElement.classList.contains('phone') && !SETTINGS.phone.clips ? 'off on a phone, to save its battery (settings.json phone.clips)'
     : window.QRTZClips ? window.QRTZClips.ClipRecorder.missing() : 'clips.js did not load';
   const shapeWords = { landscape: 'landscape 16:9', vertical: 'vertical 9:16' };
   let clipShape = CL.shape in shapeWords ? CL.shape : 'landscape';
@@ -1531,6 +1813,7 @@
     mode = demo.touch.setMode(mode);
     try { if (preview) preview.touch.setMode(mode); } catch (e) { /* Preview isn't made yet; it takes the mode when it is */ }
     for (const b of document.querySelectorAll('.push .btn')) b.setAttribute('aria-pressed', String(b.dataset.push === mode));
+    document.documentElement.dataset.push = mode;      // the phone layout: a finger on the picture stirs it instead of scrolling the page
     if (!quiet) { try { localStorage.setItem('qrtz.push', mode); } catch (e) { /* private window */ } log('touch: ' + pushWords[mode]); }
   }
   for (const b of document.querySelectorAll('.push .btn')) b.onclick = () => setPush(b.dataset.push);
@@ -1586,6 +1869,7 @@
   // The Video cuts scene's file (Dec 30, 2026): linked to both pictures (Program and Preview), played from where it is.
   function linkVideo(file) {
     for (const engine of [demo, preview]) if (engine) engine.linkVideo(file);
+    linkedVideo = file;
     $('video_link').classList.toggle('on', !!file); $('video_link').setAttribute('aria-pressed', file ? 'true' : 'false');
     $('video_link').title = file ? file.name + ' is linked to the Video cuts scene. Click to unlink it' : 'Link a video file for the Video cuts scene: played from where it is, without its sound, never copied';
     log(file ? 'video: ' + file.name + ' is linked; pick the Video cuts scene' : 'video: unlinked; the Video cuts scene uses the photo');
@@ -1743,7 +2027,7 @@
   // The open list is a panel over the card (see .rotation[open] in the CSS): as wide as its card, standing on its heading
   // or hanging under it, whichever side has more room. A click outside it closes it, and so does Escape.
   function placeRotation(det) {
-    if (!det.open) return;
+    if (!det.open || isPhone()) return;      // on a phone the list opens in the page, under its heading
     const list = det.querySelector('.rotation-list'), head = det.querySelector('summary').getBoundingClientRect();
     const card = (det.closest('.card') || det.parentElement).getBoundingClientRect(), above = head.top - 8, below = innerHeight - head.bottom - 8;
     const width = Math.min(Math.max(card.width, 420), innerWidth - 16), left = Math.min(Math.max(card.left, 8), innerWidth - width - 8);
@@ -1756,7 +2040,7 @@
     placeRotation(det);
   });
   addEventListener('resize', () => document.querySelectorAll('details.rotation[open]').forEach(placeRotation));
-  addEventListener('pointerdown', (e) => { for (const det of document.querySelectorAll('details.rotation[open]')) if (!det.contains(e.target)) det.open = false; }, true);
+  addEventListener('pointerdown', (e) => { if (isPhone()) return; for (const det of document.querySelectorAll('details.rotation[open]')) if (!det.contains(e.target)) det.open = false; }, true);
   addEventListener('keydown', (e) => { if (e.key === 'Escape') for (const det of document.querySelectorAll('details.rotation[open]')) det.open = false; });
   // Auto's scenes (D44): a tick box per scene; an unticked scene is kept out of Auto's rotation.
   // The choice is remembered on this computer.
@@ -2027,6 +2311,8 @@
     if (SETTINGS.name.on_track_change && (kind === 'file' || kind === 'demo') && (demo.nameText || demo.nameLogo)) showName(' (a track started)');
     start.hidden = true;
     stage.classList.remove('standby');
+    document.documentElement.classList.add('started');
+    $('phone_toast').hidden = true;      // what it asked for has happened
     const isLive = kind === 'mic' || kind === 'system';
     $('playpause').disabled = $('stop').disabled = isLive;
     $('track_name').textContent = name;
@@ -2570,7 +2856,8 @@
   // name of its own for it, since the older public demo at /qrtz/ keeps its choice in the same place.
   const pending = { scene: null, shape: null, palette: null, picture: null, waves: null, shader: null, skin: null, controls: {} };
   const KINDS = ['scene', 'shape', 'picture', 'palette', 'waves', 'shader', 'skin'];
-  let clicksTo = localStorage.getItem('qrtz.clicks_to') || (folder && localStorage.getItem('qrtz-clicks-to')) || (folder || matchMedia('(min-width: 1100px)').matches ? 'preview' : 'program');
+  const keptClicks = () => localStorage.getItem('qrtz.clicks_to') || (folder && localStorage.getItem('qrtz-clicks-to')) || (folder || matchMedia('(min-width: 1100px)').matches ? 'preview' : 'program');
+  let clicksTo = isPhone() ? 'program' : keptClicks();      // the phone layout has one picture: every tap goes live
   let takeAt = null;          // the bar a pressed TAKE lands on
   let stagedImage = null;     // the staged picture, loaded, for Preview
   const anyStaged = () => KINDS.some((k) => pending[k]) || Object.keys(pending.controls).length > 0;
@@ -2808,11 +3095,21 @@
 
   // Preview: a second, small copy of the engine sharing Program's sound, drawn only while
   // something is staged (operator_screen.pause_preview_when_idle).
-  let preview = null;
-  try { preview = new Demo($('preview_canvas'), { program: demo }); preview.paused = true; preview.touch.setMode(demo.touch.mode); preview.touch.setInstallation(demo.touch.installOn); preview.mood.hold(demo.mood.held); }
-  catch (e) { log('preview: ' + e.message); }
-  // Which scenes' shaders are built first (Demo.buildFirst): Preview's, while clicks go there; and the scene a shared look's link names.
-  demo.preview = preview; demo.previewFirst = clicksTo === 'preview';
+  // Not on a phone: there is one picture, and a second engine would take graphics memory a phone can't spare. It is made when the
+  // window becomes wide enough to show it (a tablet turned sideways).
+  let preview = null, linkedVideo = null;
+  function makePreview() {
+    try {
+      preview = new Demo($('preview_canvas'), { program: demo }); preview.paused = true;
+      preview.touch.setMode(demo.touch.mode); preview.touch.setInstallation(demo.touch.installOn); preview.mood.hold(demo.mood.held);
+      if (preview.show && demo.show) Object.assign(preview.show, demo.show);
+      if (linkedVideo) preview.linkVideo(linkedVideo);
+    } catch (e) { preview = null; log('preview: ' + e.message); }
+    // Which scenes' shaders are built first (Demo.buildFirst): Preview's, while clicks go there; and the scene a shared look's link names.
+    demo.preview = preview; window.qrtzPreview = preview;
+  }
+  if (!isPhone()) makePreview();
+  demo.previewFirst = clicksTo === 'preview';
   performance.mark('qrtz:preview');
   let previewImage = null, previewSkin = null;
   function syncPreview() {
@@ -3027,7 +3324,7 @@
     for (const s of document.querySelectorAll('.help-topic')) s.hidden = s.dataset.topic !== topic;
     localStorage.setItem('qrtz-help', topic);
   }
-  for (const card of document.querySelectorAll('[data-help]')) card.onclick = () => { $('guide_find').value = ''; findInGuide(''); showHelp(card.dataset.help); };
+  for (const card of document.querySelectorAll('[data-help]')) card.onclick = () => { $('guide_find').value = ''; findInGuide(''); showHelp(card.dataset.help); if (isPhone()) for (const s of document.querySelectorAll('.help-topic')) if (!s.hidden) s.scrollIntoView(); };
   // The guide's list of scenes, from the names and descriptions the scene buttons use, so it can't fall behind them.
   for (const scene in sceneNames) { const row = document.createElement('div'), dt = document.createElement('dt'), dd = document.createElement('dd'); dt.textContent = sceneNames[scene]; dd.textContent = sceneTips[scene] || ''; row.append(dt, dd); $('guide_scenes').append(row); }
   // Find a feature: every subject shows at once, with only the rows that hold the words typed; an empty box goes back to the subject chosen.
@@ -3099,10 +3396,101 @@
   // brings the panel back. Hidden where the browser can't put a page element full screen
   // (an iPhone, for one).
   const fsButton = $('fullscreen');
+  // ---- The phone (Jan 1, 2027; #phone_css has the layout and why) ----
+  {
+    const root = document.documentElement, PH = SETTINGS.phone, sideways = matchMedia('(orientation: landscape) and (max-height: 499px)');
+    const canFill = !!(document.fullscreenEnabled || document.webkitFullscreenEnabled);      // an iPhone can't: there the page fills itself
+    const full = () => document.fullscreenElement || document.webkitFullscreenElement;
+    // The panel's own buttons, moved into the phone's row and More tab, and put back where they were when the window is wide again.
+    const moved = [], move = (id, box) => { const mark = document.createComment(id), b = $(id); b.replaceWith(mark); box.append(b); moved.push([b, mark]); };
+    let tab = 'scene', filled = false, wasFull = false, quietTimer = null;
+    function showTab(name) {
+      tab = root.dataset.tab = name;
+      for (const b of $('phone_tabs').children) b.setAttribute('aria-selected', String(b.dataset.tab === name));
+      $('phone_music').setAttribute('aria-selected', String(name === 'sound'));
+      window.scrollTo(0, 0);
+    }
+    for (const b of $('phone_tabs').children) b.onclick = () => showTab(b.dataset.tab);
+    $('phone_music').onclick = () => showTab(tab === 'sound' ? 'scene' : 'sound');
+    $('phone_next').onclick = () => { const list = [...scenes.children], at = list.findIndex((b) => b.dataset.scene === (demo.sceneComing || demo.scene)); list[(at + 1) % list.length].click(); };
+    $('more_tv').onclick = () => { showHelp('tv'); openKeys(); keysPanel.scrollTop = 0; for (const s of document.querySelectorAll('.help-topic')) if (!s.hidden) s.scrollIntoView(); };
+    $('more_guide').onclick = openKeys;
+    $('more_share').onclick = () => $('share_look').click();
+    $('look_tune').onclick = () => $('look_tune').setAttribute('aria-expanded', String($('look_tune').getAttribute('aria-expanded') !== 'true'));
+    // The phone's own share sheet (Messages, WhatsApp, AirDrop), where the browser has one.
+    if (navigator.share) { $('share_send').classList.add('can'); $('share_send').onclick = () => navigator.share({ title: 'QRTZ', url: $('share_link').value }).catch(() => { /* closed without sending */ }); }
+    // The picture alone: sideways, or after a tap on it. The buttons fade after phone.buttons_fade_sec; a tap brings them back, another puts them away.
+    function wake() {
+      root.classList.toggle('quiet', false); clearTimeout(quietTimer);
+      if (root.classList.contains('immersive')) quietTimer = setTimeout(() => root.classList.add('quiet'), PH.buttons_fade_sec * 1000);
+    }
+    function showFilled() {
+      const typing = document.activeElement && /^(INPUT|TEXTAREA)$/.test(document.activeElement.tagName) && document.activeElement.type !== 'range';      // a keyboard makes an upright phone look sideways
+      const alone = isPhone() && (filled || (sideways.matches && !typing)), was = root.classList.contains('immersive');
+      root.classList.toggle('immersive', alone);
+      if (!isPhone()) { filled = false; root.classList.toggle('quiet', false); return; }
+      const on = filled || !!full();
+      fsButton.hidden = sideways.matches && !canFill;
+      $('icon_fs').toggleAttribute('hidden', on); $('icon_fs_exit').toggleAttribute('hidden', !on);
+      fsButton.setAttribute('aria-label', on ? 'Show the controls' : 'Fill the screen'); fsButton.title = on ? 'Show the controls' : 'Fill the screen';
+      if (alone !== was) wake();
+    }
+    function fill(on) {
+      filled = on;
+      if (on && canFill && !full()) Promise.resolve((root.requestFullscreen || root.webkitRequestFullscreen).call(root)).catch(() => { /* the page fills itself */ });
+      if (!on && full()) (document.exitFullscreen || document.webkitExitFullscreen).call(document);
+      showFilled();
+    }
+    demo.phoneFill = () => fill(!(filled || full()));
+    if (!canFill) fsButton.onclick = demo.phoneFill;
+    for (const name of ['fullscreenchange', 'webkitfullscreenchange']) document.addEventListener(name, () => { if (!isPhone()) return; if (!full() && wasFull) filled = false; wasFull = !!full(); showFilled(); });
+    stage.addEventListener('click', (e) => {
+      if (!isPhone() || source === null || e.target.closest('button')) return;
+      if (!root.classList.contains('immersive')) { if (demo.touch.mode === 'off' || demo.touch.mode === 'sound') fill(true); return; }
+      if (root.classList.contains('quiet')) wake(); else { clearTimeout(quietTimer); root.classList.add('quiet'); }
+    });
+    $('phone_row').addEventListener('click', wake);
+    sideways.addEventListener('change', showFilled);
+    // Into the phone layout and out of it.
+    let on = null;
+    function switched() {
+      if (isPhone() === on) { showFilled(); return; }
+      on = isPhone();
+      if (on) {
+        move('playpause', $('phone_row'));
+        for (const id of ['drop', 'dive', 'orbit']) move(id, $('phone_row'));
+        for (const id of ['blackout', 'hanging']) move(id, document.querySelector('.more-moves'));
+        if (clicksTo === 'preview') { clicksTo = 'program'; demo.previewFirst = false; clearStage(true); }
+      } else {
+        for (const [b, mark] of moved.splice(0)) mark.replaceWith(b);
+        if (!preview) { makePreview(); if (preview) preview.frame(); }
+        clicksTo = keptClicks(); demo.previewFirst = clicksTo === 'preview';
+        fsButton.hidden = !canFill;
+      }
+      showTab(tab); showFilled();
+    }
+    new MutationObserver(switched).observe(root, { attributes: true, attributeFilter: ['class'] });
+    switched();
+    setInterval(() => { if (isPhone()) $('phone_source').textContent = source === null ? 'Sound' : source === 'mic' ? 'The room' : source === 'demo' ? 'Demo track' : trackName; }, 400);
+  }
+  // The screen stays on while QRTZ hears music (a phone or a laptop would dim and lock after a minute without a touch). The website only: the
+  // app has its own (keepalive.js). Given back when the music stops or the page is out of sight, and when the browser takes it away.
+  if (SETTINGS.phone.keep_screen_on && navigator.wakeLock && !window.qrtzApp) {
+    let held = null, asking = false;
+    setInterval(async () => {
+      const want = source !== null && demo.sound.playing && document.visibilityState === 'visible';
+      if (want && !held && !asking) {
+        asking = true;
+        try { held = await navigator.wakeLock.request('screen'); held.addEventListener('release', () => { held = null; }); } catch (e) { /* a battery saver said no */ }
+        asking = false;
+      } else if (!want && held) held.release();
+    }, 2000);
+  }
   const fsElement = () => document.fullscreenElement || document.webkitFullscreenElement;
   if (document.fullscreenEnabled || document.webkitFullscreenEnabled) {
     fsButton.hidden = false;
     fsButton.onclick = () => {
+      if (isPhone()) { demo.phoneFill(); return; }
       if (fsElement()) (document.exitFullscreen || document.webkitExitFullscreen).call(document);
       else (stage.requestFullscreen || stage.webkitRequestFullscreen).call(stage);
     };
@@ -3119,6 +3507,7 @@
     const fsChanged = () => {
       const on = !!fsElement();
       wake();
+      if (isPhone()) return;      // the phone's own button (above)
       // toggleAttribute, not .hidden: the Chromium in the desktop app has no hidden property on SVG.
       $('icon_fs').toggleAttribute('hidden', on); $('icon_fs_exit').toggleAttribute('hidden', !on);
       fsButton.setAttribute('aria-label', on ? 'Exit full screen' : 'Full screen');
@@ -3215,7 +3604,7 @@
     if (currentPicture !== shownTile) {
       shownTile = currentPicture;
       const tile = document.querySelector('.deck-strip [data-picture="' + CSS.escape(currentPicture || '') + '"]');
-      if (tile) tile.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+      if (tile && !isPhone()) tile.scrollIntoView({ block: 'nearest', inline: 'nearest' });      // on a phone this would move the page
     }
     // Auto-advance, counted in bars of the music.
     const bar = demo.clock.values ? demo.clock.values.bar : null;
@@ -3278,7 +3667,7 @@
       $('chip_scene').hidden = $('chip_beats').hidden = source === null;
       $('chip_tempo').hidden = source === null && !fromLink;
       $('chip_scene_name').textContent = sceneNames[demo.scene];
-      $('chip_bpm').textContent = locked ? Math.round(beats.bpm) : '---';
+      $('chip_bpm').textContent = locked ? Math.round(beats.bpm) : '---'; $('chip_tempo').classList.toggle('none', !locked);
       $('chip_source').textContent = fromLink ? 'Ableton Link' : from;
       $('tempo_dot').className = 'dot ' + (locked ? 'green' : 'amber');
       const bpm = $('bpm');
@@ -3509,8 +3898,7 @@
   // In the desktop app the title says so.
   if (window.qrtzApp) document.querySelector('.brand .sub').textContent = 'desktop';
 
-  window.qrtz = demo;  // for poking at it from the console
-  window.qrtzPreview = preview;
+  window.qrtz = demo;  // for poking at it from the console (window.qrtzPreview: makePreview)
   demo.frame();
 })();
 </script>
