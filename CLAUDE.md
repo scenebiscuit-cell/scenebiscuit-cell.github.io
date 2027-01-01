@@ -22,7 +22,7 @@ Nick Lax's portfolio home page, live since November 3, 2026, at https://scenebis
 | `Nick-Lax-Resume.pdf` | Public resume behind the Download resume button |
 | `.nojekyll` | Tells GitHub Pages to serve files as-is |
 | `qrtz/` | The QRTZ browser demo, served at https://scenebiscuit.com/qrtz/. A copy of `web/demo/` from the private qrtz repo: don't edit it here. Change it there, then run `C:\Projects\qrtz\web\demo\tools\publish_to_portfolio.ps1` to copy it over |
-| `support-desk-repo-1/` | Forwarding pages for the Pharos demo's old address. The demo moved to https://scenebiscuit.com/pharos/ on Jan 1, 2027, when its repo was renamed from `support-desk-repo-1` to `pharos`. Keep these: old links and the résumé may still point here. Don't add a `pharos/` folder to this repo, because that address belongs to the `pharos` repo |
+| `support-desk-repo-1/` | Forwarding pages for the Pharos demo's old address. The demo moved to https://scenebiscuit.com/pharos/ on Jan 1, 2027, when its repo was renamed from `support-desk-repo-1` to `pharos`. Keep these: links and résumé copies sent out before then still point here. Don't add a `pharos/` folder to this repo, because that address belongs to the `pharos` repo |
 | `CNAME` | Custom domain (`scenebiscuit.com`). DNS is on Cloudflare: four A records to GitHub Pages and `www` CNAME to `scenebiscuit-cell.github.io`, all DNS-only (grey cloud). Don't delete this file. |
 
 ## Copy
@@ -67,7 +67,7 @@ Nick Lax's portfolio home page, live since November 3, 2026, at https://scenebis
 
 ## Resume
 - `Nick-Lax-Resume.pdf` is the public version: no phone number, on purpose. Keep it that way when replacing the file. Check with `pdftotext Nick-Lax-Resume.pdf - | grep 903` (should find nothing).
-- Source: `C:\Projects\resume-source\Nick-Lax-Resume.html` (outside this repo). Edit it, then print it to PDF with headless Chrome (`--headless=new --no-pdf-header-footer --print-to-pdf=...`) and copy the PDF here. Rebuilt this way on Dec 7, 2026; earlier PDFs had no source file on this machine.
+- Source: `C:\Projects\resume-source\Nick-Lax-Resume.html` (outside this repo). Edit it, then print it to PDF with headless Chrome (`--headless=new --no-pdf-header-footer --print-to-pdf=...`) and copy the PDF here. Rebuilt this way on Dec 7, 2026 and Jan 1, 2027 (Pharos address only); PDFs before Dec 7 had no source file on this machine.
 - Product Advocate (Dec 7, 2026, owner): advised businesses worldwide that were evaluating Atlassian's products, across the full suite, specializing in Confluence and HipChat, working from a Jira Service Desk queue. No assigned accounts and no direct reports, so never "manager".
 - Two pages. Header is "Nick Lax" plus Austin, TX · email · portfolio · LinkedIn · GitHub. No job is split across the page break.
 - The resume's numbers must match this page: Pharos 78% keyword rules vs. 89% AI plus safety net on 36 unseen tickets; a 24-reply macro library; 113 COA tests; 40–60 tickets a day and phone shifts of up to 40 calls at Atlassian.
